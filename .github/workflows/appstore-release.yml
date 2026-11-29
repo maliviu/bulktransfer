@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: 2026 maliviu
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Publishing a GitHub release (tag vX.Y.Z matching appinfo/info.xml) builds the app, signs it
+# with the App Store certificate, attaches the archive to the release and submits it to
+# apps.nextcloud.com.
+#
+# Repository secrets needed (Settings → Secrets and variables → Actions):
+#   APP_PRIVATE_KEY  contents of bulktransfer.key (never commit it)
+#   APPSTORE_TOKEN   API token from https://apps.nextcloud.com/account/token
+# The certificate is fetched from github.com/nextcloud/app-certificate-requests once it is signed.
+name: Release to the App Store
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+env:
+  APP_NAME: bulktransfer
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        run: |
+          version=$(grep -oP '(?<=<version>)[^<]+' appinfo/info.xml)
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match <version>$version</version> in appinfo/info.xml"
+            exit 1
+          fi
+          case "$version" in *-*) echo "NIGHTLY=true" >> "$GITHUB_ENV";; *) echo "NIGHTLY=false" >> "$GITHUB_ENV";; esac
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Build the archive
+        run: make appstore
+
+      - name: Sign the code (appinfo/signature.json)
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s\n' "$APP_PRIVATE_KEY" > "$RUNNER_TEMP/$APP_NAME.key"
+          curl -sSfL -o "$RUNNER_TEMP/$APP_NAME.crt" "https://raw.githubusercontent.com/nextcloud/app-certificate-requests/master/$APP_NAME/$APP_NAME.crt"
+          major=$(grep -oP '(?<=max-version=")[0-9]+' appinfo/info.xml)
+          curl -sSfL "https://download.nextcloud.com/server/releases/latest-$major.tar.bz2" | tar -xj -C "$RUNNER_TEMP"
+          php "$RUNNER_TEMP/nextcloud/occ" integrity:sign-app \
+            --privateKey="$RUNNER_TEMP/$APP_NAME.key" \
+            --certificate="$RUNNER_TEMP/$APP_NAME.crt" \
+            --path="$PWD/build/artifacts/$APP_NAME"
+          tar -czf "build/artifacts/$APP_NAME.tar.gz" -C build/artifacts "$APP_NAME"
+          openssl dgst -sha512 -sign "$RUNNER_TEMP/$APP_NAME.key" "build/artifacts/$APP_NAME.tar.gz" | openssl base64 -A > "$RUNNER_TEMP/signature.txt"
+          rm -f "$RUNNER_TEMP/$APP_NAME.key"
+
+      - name: Attach the archive to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "build/artifacts/$APP_NAME.tar.gz" --clobber
+
+      - name: Submit to the App Store
+        env:
+          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$APP_NAME.tar.gz"
+          jq -n --arg download "$url" --rawfile signature "$RUNNER_TEMP/signature.txt" --argjson nightly "$NIGHTLY" \
+            '{download: $download, signature: ($signature | rtrimstr("\n")), nightly: $nightly}' > "$RUNNER_TEMP/release.json"
+          curl -sSf -X POST https://apps.nextcloud.com/api/v1/apps/releases \
+            -H "Authorization: Token $APPSTORE_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data @"$RUNNER_TEMP/release.json"
