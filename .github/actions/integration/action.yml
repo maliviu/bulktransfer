@@ -32,12 +32,27 @@ runs:
       working-directory: server
       run: |
         mkdir -p data
-        php occ maintenance:install --verbose --database=${{ inputs.database }} ${{ inputs.install-args }} --admin-user=admin --admin-pass=admin
-        php occ app:enable --force bulktransfer
+        report() {
+          # Job logs need repository admin rights; annotations are public, so failures are published there.
+          local text; text=$(tail -c 3000 "$1"); text="${text//'%'/'%25'}"; text="${text//$'\n'/'%0A'}"; text="${text//$'\r'/'%0D'}"
+          echo "::error title=$2::$text"
+        }
+        php occ maintenance:install --verbose --database=${{ inputs.database }} ${{ inputs.install-args }} --admin-user=admin --admin-pass=admin > "$RUNNER_TEMP/install.log" 2>&1 \
+          || { cat "$RUNNER_TEMP/install.log"; report "$RUNNER_TEMP/install.log" 'Nextcloud installation failed'; exit 1; }
+        php occ app:enable --force bulktransfer > "$RUNNER_TEMP/enable.log" 2>&1 \
+          || { cat "$RUNNER_TEMP/enable.log"; report "$RUNNER_TEMP/enable.log" 'Enabling the app failed'; exit 1; }
         php occ app:list --enabled | grep -q bulktransfer
     - name: Integration tests
       shell: bash
       working-directory: server/apps/bulktransfer
       env:
         BULKTRANSFER_INTEGRATION: '1'
-      run: phpunit -c tests/phpunit.integration.xml
+      run: |
+        set -o pipefail
+        if ! phpunit -c tests/phpunit.integration.xml 2>&1 | tee "$RUNNER_TEMP/phpunit.log"; then
+          text=$(sed -n '/^There w/,$p' "$RUNNER_TEMP/phpunit.log" | head -c 3500)
+          [ -n "$text" ] || text=$(tail -c 3500 "$RUNNER_TEMP/phpunit.log")
+          text="${text//'%'/'%25'}"; text="${text//$'\n'/'%0A'}"; text="${text//$'\r'/'%0D'}"
+          echo "::error title=Integration tests failed::$text"
+          exit 1
+        fi
