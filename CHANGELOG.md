@@ -8,7 +8,9 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - not released yet
+
+First release.
 
 ### Added
 - Background copy and move of files and folders between any locations a user can access.
@@ -39,4 +41,4 @@ All notable changes to this project are documented here. The format is based on
 - Users see generic messages for unexpected errors (details go to the log); worker host names are shown to
   admins only; file names are escaped in `occ` output.
 
-[Unreleased]: https://github.com/maliviu/bulktransfer/commits/main
+[1.0.0]: https://github.com/maliviu/bulktransfer/releases/tag/v1.0.0
