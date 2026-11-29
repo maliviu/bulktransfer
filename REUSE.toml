@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 maliviu
+# SPDX-License-Identifier: AGPL-3.0-or-later
+version = 1
+SPDX-PackageName = "bulktransfer"
+SPDX-PackageSupplier = "maliviu <https://github.com/maliviu>"
+SPDX-PackageDownloadLocation = "https://github.com/maliviu/bulktransfer"
+
+[[annotations]]
+path = ["package.json", "package-lock.json", "composer.json", "composer.lock", ".gitignore", "img/**.svg", "screenshots/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 maliviu"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

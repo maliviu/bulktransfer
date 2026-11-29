@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 maliviu
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Install the Nextcloud server checked out in ./server with the given database, enable the app
+# (checked out in ./server/apps/bulktransfer) and run its integration tests.
+name: Nextcloud integration tests
+description: Install Nextcloud, enable Bulk Transfer, run tests/phpunit.integration.xml
+inputs:
+  php-version:
+    description: PHP version
+    default: '8.3'
+  database:
+    description: sqlite, mysql, pgsql or oci
+    required: true
+  install-args:
+    description: Extra database arguments for occ maintenance:install
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Set up PHP
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, xmlwriter, zip, zlib, sqlite, pdo_sqlite, mysql, pdo_mysql, pgsql, pdo_pgsql${{ inputs.database == 'oci' && ', oci8' || '' }}
+        coverage: none
+        ini-file: development
+        ini-values: memory_limit=1G
+        tools: phpunit:11
+    - name: Install Nextcloud
+      shell: bash
+      working-directory: server
+      run: |
+        mkdir -p data
+        php occ maintenance:install --verbose --database=${{ inputs.database }} ${{ inputs.install-args }} --admin-user=admin --admin-pass=admin
+        php occ app:enable --force bulktransfer
+        php occ app:list --enabled | grep -q bulktransfer
+    - name: Integration tests
+      shell: bash
+      working-directory: server/apps/bulktransfer
+      env:
+        BULKTRANSFER_INTEGRATION: '1'
+      run: phpunit -c tests/phpunit.integration.xml

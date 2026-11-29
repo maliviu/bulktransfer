@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  - SPDX-FileCopyrightText: 2026 maliviu
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!--
+  Integration tests: run inside a throwaway Nextcloud server with the app enabled, e.g.
+    BULKTRANSFER_INTEGRATION=1 phpunit -c tests/phpunit.integration.xml
+  Use a standalone PHPUnit (phar or global install), not vendor/bin/phpunit: the app's dev
+  dependencies would clash with the server's own libraries.
+-->
+<phpunit bootstrap="Integration/bootstrap.php" colors="true" cacheDirectory="../build/.phpunit.integration.cache" failOnWarning="true">
+	<testsuites>
+		<testsuite name="integration">
+			<directory>Integration</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

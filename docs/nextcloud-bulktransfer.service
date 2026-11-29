@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 maliviu
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Optional dedicated worker for the Bulk Transfer Nextcloud app.
+# Adjust the user, PHP binary and Nextcloud path, then:
+#   sudo cp nextcloud-bulktransfer.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now nextcloud-bulktransfer
+[Unit]
+Description=Nextcloud Bulk Transfer worker
+After=network-online.target remote-fs.target mariadb.service mysql.service postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+ExecStart=/usr/bin/php -d memory_limit=1G /var/www/nextcloud/occ bulktransfer:worker --stop-after=3600
+# The worker exits every hour on purpose; systemd starts a fresh process.
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=60
+# Stay out of the way of interactive Nextcloud users.
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+{
+	"name": "bulktransfer",
+	"description": "Copy or move large folders in the background with a speed limit, progress, pause and resume",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-or-later",
+	"scripts": {
+		"build": "vite --mode production build",
+		"dev": "vite --mode development build",
+		"watch": "vite --mode development build --watch"
+	},
+	"dependencies": {
+		"@mdi/js": "^7.4.47",
+		"@nextcloud/axios": "^2.6.0",
+		"@nextcloud/dialogs": "^7.6.0",
+		"@nextcloud/files": "^4.1.1",
+		"@nextcloud/initial-state": "^3.0.0",
+		"@nextcloud/l10n": "^3.4.1",
+		"@nextcloud/router": "^3.2.0",
+		"@nextcloud/vue": "^9.14.1",
+		"vue": "^3.5.46"
+	},
+	"devDependencies": {
+		"@nextcloud/browserslist-config": "^3.1.2",
+		"@nextcloud/vite-config": "^2.5.4"
+	},
+	"browserslist": [
+		"extends @nextcloud/browserslist-config"
+	],
+	"engines": {
+		"node": "^22.0.0",
+		"npm": "^10.0.0"
+	}
+}

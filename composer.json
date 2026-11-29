@@ -1,0 +1,38 @@
+{
+	"name": "nextcloud/bulktransfer",
+	"description": "Nextcloud app: copy or move large folders in the background with a speed limit, progress, pause and resume",
+	"type": "project",
+	"license": "AGPL-3.0-or-later",
+	"require": {
+		"php": ">=8.2"
+	},
+	"require-dev": {
+		"nextcloud/coding-standard": "^1.3",
+		"nextcloud/ocp": "dev-stable33",
+		"phpunit/phpunit": "^11.5",
+		"psr/log": "^3.0",
+		"symfony/console": "^6.4",
+		"vimeo/psalm": "^6.5"
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"OCA\\BulkTransfer\\": "lib/",
+			"OCA\\BulkTransfer\\Tests\\": "tests/"
+		}
+	},
+	"config": {
+		"optimize-autoloader": true,
+		"sort-packages": true,
+		"platform": {
+			"php": "8.2.27"
+		},
+		"platform-check": false
+	},
+	"scripts": {
+		"lint": "find . -name '*.php' -not -path './vendor/*' -not -path './node_modules/*' -print0 | xargs -0 -n1 php -l",
+		"cs:check": "php-cs-fixer fix --dry-run --diff",
+		"cs:fix": "php-cs-fixer fix",
+		"psalm": "psalm --no-cache --threads=1",
+		"test:unit": "phpunit -c tests/phpunit.xml"
+	}
+}
