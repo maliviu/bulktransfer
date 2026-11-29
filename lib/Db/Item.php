@@ -16,6 +16,9 @@ use OCP\AppFramework\Db\Entity;
  * One file or folder of a job. `relPath` is relative to the parent folder of the job's source,
  * so it always starts with the source's own name.
  *
+ * Re-index jobs only have folder items; for them `size` is 1 while the folder's size still has to
+ * be recomputed (something below it changed) and `mtime` holds the id of the parent folder's item.
+ *
  * @method int getJobId()
  * @method void setJobId(int $jobId)
  * @method string getRelPath()
@@ -38,6 +41,8 @@ class Item extends Entity implements JsonSerializable {
 	public const STATUS_DONE = 1;
 	public const STATUS_SKIPPED = 2;
 	public const STATUS_FAILED = 3;
+	/** Re-index: folder size recomputed (second pass). */
+	public const STATUS_SIZED = 4;
 
 	public const MAX_ATTEMPTS = 3;
 

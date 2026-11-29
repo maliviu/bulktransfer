@@ -35,6 +35,9 @@ remembers where it was.
 - **Recovers half-finished moves**: files that already exist at the destination but are missing from
   Nextcloud's index (for example after an interrupted move in the web UI) are indexed and compared instead
   of being copied again, and get their original modification dates back.
+- **Re-index**: make Nextcloud show files that were added, changed or removed outside it, for example
+  uploaded over FTP or copied directly on the server, in the selected folders and all their subfolders.
+  Runs in the background like a transfer, with progress, pause and cancel.
 - **Notifications** when a transfer finishes or fails.
 
 ## Requirements
@@ -53,6 +56,17 @@ remembers where it was.
 3. Follow the transfer on the **Bulk Transfer** page (app menu). You get a notification when it is done.
 
 Selecting several items creates one transfer per item.
+
+### Re-index
+
+Nextcloud only knows about files that came in through Nextcloud. Files put into a folder another way (FTP,
+SMB, rsync or a copy on the server itself) stay invisible in Files, sync clients and search until the folder is
+re-indexed. Choose **Re-index** in the Bulk transfer dialog: the selected folders and everything below them
+are checked on the server, new files show up as soon as their folder has been checked, removed files
+disappear, and folder sizes and quota are updated. Re-index after the upload has finished; files that are
+still being written are indexed with the size they had at that moment.
+
+From the command line: `occ bulktransfer:reindex <user> <folder>`.
 
 ## Administration
 
@@ -89,6 +103,7 @@ for each slice of work (so permission changes apply right away), restarts itself
 | `occ bulktransfer:create <user> <source> <target> [--move] [--speed=MB/s] [--policy=update\|keep_both\|skip] [--verify\|--no-verify] [--no-rescan]` | Queue a transfer as a user (their permissions apply). Paths are relative to the user's files, e.g. `/Photos/2025` → `/Archive`. |
 | `occ bulktransfer:list [--all] [--user=<user>] [--output=json]` | Show transfers (`--all` includes finished ones). |
 | `occ bulktransfer:job show\|pause\|resume\|cancel\|retry\|speed\|delete\|failed\|skipped <id> [--speed=MB/s]` | Inspect or control one transfer. `failed` / `skipped` list the affected files with reasons. |
+| `occ bulktransfer:reindex <user> <folder>` | Queue a re-index of a folder (or file) as a user. |
 | `occ bulktransfer:worker [--once] [--stop-after=3600] [--idle-sleep=5]` | Run the worker (see above). |
 
 ## How it works and limitations
@@ -111,6 +126,8 @@ for each slice of work (so permission changes apply right away), restarts itself
 - When moving, two items in one folder whose names differ only in upper/lower case are not both moved (storages
   that ignore case would merge them); the second one is skipped with an explanation.
 - Free space and quota at the destination are checked before every file.
+- Re-indexing reads every folder once; folders whose contents changed are read a second time to update
+  their sizes. Storages mounted inside the folder (shares, external storages) are not re-indexed.
 - Only one transfer is processed at a time, in the order they were started. Each user can have up to 100
   unfinished transfers. Speed limits are 0 (unlimited) or at least 0.1 MB/s.
 - Permissions are checked again for every slice of work (at least once a minute with the worker): a transfer

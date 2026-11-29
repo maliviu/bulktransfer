@@ -125,11 +125,26 @@ class JobMapper extends QBMapper {
 	 * Atomically add to the counters (safe while the UI reads or the user pauses).
 	 */
 	public function addCounters(int $id, int $filesDone, int $filesSkipped, int $filesFailed, int $bytesDone): void {
+		$this->increment($id, ['files_done' => $filesDone, 'files_skipped' => $filesSkipped, 'files_failed' => $filesFailed, 'bytes_done' => $bytesDone]);
+	}
+
+	/** Counter columns that may be incremented. */
+	private const COUNTERS = ['files_total', 'files_done', 'files_skipped', 'files_failed', 'bytes_total', 'bytes_done'];
+
+	/**
+	 * Atomically add to counter columns.
+	 *
+	 * @param array<string, int> $deltas column => amount
+	 */
+	public function increment(int $id, array $deltas): void {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
 			->set('updated_at', $qb->createNamedParameter($this->time->getTime(), IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
-		foreach (['files_done' => $filesDone, 'files_skipped' => $filesSkipped, 'files_failed' => $filesFailed, 'bytes_done' => $bytesDone] as $column => $delta) {
+		foreach ($deltas as $column => $delta) {
+			if (!in_array($column, self::COUNTERS, true)) {
+				throw new \InvalidArgumentException('Not a counter column: ' . $column);
+			}
 			if ($delta !== 0) {
 				$qb->set($column, $qb->createFunction(
 					$qb->getColumnName($column) . ' + ' . (string)$qb->createNamedParameter($delta, IQueryBuilder::PARAM_INT)

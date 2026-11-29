@@ -46,7 +46,7 @@ if (config?.canUse) {
 	registerFileAction({
 		id: 'bulktransfer',
 		displayName: () => t('bulktransfer', 'Bulk transfer…'),
-		title: () => t('bulktransfer', 'Copy or move in the background with a speed limit and progress'),
+		title: () => t('bulktransfer', 'Copy or move in the background with a speed limit and progress, or re-index files added outside Nextcloud'),
 		iconSvgInline: () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${mdiSwapHorizontal}"/></svg>`,
 		enabled: ({ nodes }) => nodes.length > 0
 			&& nodes.length <= 100

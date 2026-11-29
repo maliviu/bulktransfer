@@ -77,8 +77,8 @@ class JobApiController extends OCSController {
 	 * Queue one transfer per source.
 	 *
 	 * @param list<string> $sources files or folders, relative to the user's files
-	 * @param string $target folder to put them in
-	 * @param string $mode copy or move
+	 * @param string $target folder to put them in (not used when re-indexing)
+	 * @param string $mode copy, move or scan (re-index: make Nextcloud notice files added outside it)
 	 * @param int|null $rateLimit bytes per second, 0 = unlimited, null = default
 	 * @param string $policy update, keep_both or skip
 	 * @param bool|null $verify compare checksums after copying (default: on for moves)
@@ -86,7 +86,7 @@ class JobApiController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 30, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/jobs')]
-	public function create(array $sources, string $target, string $mode = Job::MODE_COPY, ?int $rateLimit = null, string $policy = Job::POLICY_UPDATE, ?bool $verify = null): DataResponse {
+	public function create(array $sources, string $target = '', string $mode = Job::MODE_COPY, ?int $rateLimit = null, string $policy = Job::POLICY_UPDATE, ?bool $verify = null): DataResponse {
 		$userId = $this->requireUser();
 		if ($sources === [] || count($sources) > 100) {
 			throw new OCSBadRequestException($this->l->t('Choose between 1 and 100 files or folders'));

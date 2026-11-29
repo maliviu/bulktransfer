@@ -7,7 +7,7 @@
 	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>bulktransfer</id>
 	<name>Bulk Transfer</name>
-	<summary>Copy or move large folders in the background with a speed limit, progress, pause and resume</summary>
+	<summary>Copy, move or re-index large folders in the background with a speed limit, progress, pause and resume</summary>
 	<description><![CDATA[Bulk Transfer copies or moves large amounts of files between any two locations a user can access
 (their own files, group folders, shares, external storage) as a background job instead of inside a web request.
 
@@ -18,6 +18,7 @@
 * **Survives interruptions**: after a crash, reboot or maintenance window the transfer continues where it stopped.
 * **Safe moves**: every file is copied and checked (size, and optionally a content checksum) before the original is deleted.
 * **Conflict handling**: skip identical files and replace different ones, keep both, or never touch existing files.
+* **Re-index** folders so files added outside Nextcloud (FTP, directly on the server) show up.
 * Uses Nextcloud's own file layer, so permissions, quotas, encryption and access control rules apply.
 
 Transfers are processed by Nextcloud's background jobs, which must run via system cron. For faster processing an optional
@@ -52,6 +53,7 @@ dedicated worker (`occ bulktransfer:worker`) can be run as a service. See the [R
 		<command>OCA\BulkTransfer\Command\CreateJob</command>
 		<command>OCA\BulkTransfer\Command\ListJobs</command>
 		<command>OCA\BulkTransfer\Command\JobAction</command>
+		<command>OCA\BulkTransfer\Command\Reindex</command>
 	</commands>
 	<settings>
 		<admin>OCA\BulkTransfer\Settings\Admin</admin>

@@ -56,6 +56,19 @@ class ListJobs extends Command {
 		$table = new Table($output);
 		$table->setHeaders(['#', 'User', 'Mode', 'Status', 'Progress', 'Files ok/skip/fail/total', 'Speed', 'Source → Target']);
 		foreach ($jobs as $job) {
+			if ($job->isScan()) {
+				$table->addRow([
+					(int)$job->getId(),
+					OutputFormatter::escape($job->getUserId()),
+					're-index',
+					$job->getStatus() . ($job->getCurrentAction() ? ' (' . $job->getCurrentAction() . ')' : ''),
+					sprintf('%d/%d folders', (int)$job->getFilesDone(), (int)$job->getFilesTotal()),
+					sprintf('%d files, %d new, %d folders failed', (int)$job->getBytesTotal(), (int)$job->getBytesDone(), (int)$job->getFilesFailed()),
+					'',
+					OutputFormatter::escape($job->getSourcePath()),
+				]);
+				continue;
+			}
 			$total = max(1, (int)$job->getBytesTotal());
 			$done = $job->progressBytes();
 			$table->addRow([

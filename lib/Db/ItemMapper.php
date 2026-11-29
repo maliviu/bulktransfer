@@ -237,6 +237,60 @@ class ItemMapper extends QBMapper {
 		return $counts;
 	}
 
+	/**
+	 * Re-index, second pass: folders whose size must be recomputed, deepest (newest) first.
+	 *
+	 * @return Item[]
+	 */
+	public function findToResize(int $jobId, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('job_id', $qb->createNamedParameter($jobId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(Item::STATUS_DONE, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('size', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)))
+			->orderBy('id', 'DESC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * Re-index: the size of this folder must be recomputed.
+	 *
+	 * @param bool $reopen also queue it again for the second pass if it was already sized there
+	 *                     (a folder below it changed later, for example when failed folders are retried)
+	 */
+	public function markForResize(int $itemId, bool $reopen = false): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('size', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId, IQueryBuilder::PARAM_INT)));
+		if ($reopen) {
+			$qb->set('status', $qb->createNamedParameter(Item::STATUS_DONE, IQueryBuilder::PARAM_INT))
+				->andWhere($qb->expr()->in('status', $qb->createNamedParameter([Item::STATUS_DONE, Item::STATUS_SIZED], IQueryBuilder::PARAM_INT_ARRAY)));
+		}
+		$qb->executeStatement();
+	}
+
+	/**
+	 * @return array<int, int> status => number of items, folders included
+	 */
+	public function countByStatus(int $jobId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('status')
+			->selectAlias($qb->func()->count('id'), 'cnt')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('job_id', $qb->createNamedParameter($jobId, IQueryBuilder::PARAM_INT)))
+			->groupBy('status');
+		$result = $qb->executeQuery();
+		$counts = [];
+		while ($row = $result->fetch()) {
+			$counts[(int)$row['status']] = (int)$row['cnt'];
+		}
+		$result->closeCursor();
+		return $counts;
+	}
+
 	public function hasItems(int $jobId): bool {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id')

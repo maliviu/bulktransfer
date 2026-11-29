@@ -4,7 +4,7 @@
 -->
 <template>
 	<NcDialog :open="true"
-		:name="t('bulktransfer', 'Background copy or move')"
+		:name="t('bulktransfer', 'Bulk transfer')"
 		size="normal"
 		@update:open="(open) => !open && emit('close', false)">
 		<form class="transfer" @submit.prevent="submit">
@@ -29,55 +29,64 @@
 					:disabled="!canMove">
 					{{ t('bulktransfer', 'Move (remove the originals after checking each copy)') }}
 				</NcCheckboxRadioSwitch>
+				<NcCheckboxRadioSwitch v-model="mode" type="radio" value="scan" name="bt-mode">
+					{{ t('bulktransfer', 'Re-index (show files added outside Nextcloud, for example by FTP)') }}
+				</NcCheckboxRadioSwitch>
 				<p v-if="!canMove" class="transfer__note">
 					{{ t('bulktransfer', 'You cannot delete some of the selected items, so they can only be copied.') }}
 				</p>
 			</fieldset>
 
-			<div class="transfer__group transfer__destination">
-				<span class="transfer__label">{{ t('bulktransfer', 'Destination folder') }}</span>
-				<code v-if="target">{{ target }}</code>
-				<span v-else class="transfer__note">{{ t('bulktransfer', 'Not chosen yet') }}</span>
-				<NcButton @click="pickTarget">
-					<template #icon><NcIconSvgWrapper :path="mdiFolderOpen" /></template>
-					{{ target ? t('bulktransfer', 'Change…') : t('bulktransfer', 'Choose folder…') }}
-				</NcButton>
-			</div>
-
-			<NcTextField v-model="speedInput"
-				class="transfer__group"
-				type="number"
-				min="0"
-				step="1"
-				:label="t('bulktransfer', 'Speed limit in MB/s (0 = unlimited)')"
-				:helper-text="speedHelp" />
-
-			<fieldset class="transfer__group">
-				<legend>{{ t('bulktransfer', 'If a file already exists at the destination') }}</legend>
-				<NcCheckboxRadioSwitch v-model="policy" type="radio" value="update" name="bt-policy">
-					{{ t('bulktransfer', 'Skip identical files, replace different ones (replaced files go to the trash)') }}
-				</NcCheckboxRadioSwitch>
-				<NcCheckboxRadioSwitch v-model="policy" type="radio" value="keep_both" name="bt-policy">
-					{{ t('bulktransfer', 'Skip identical files, keep both when different') }}
-				</NcCheckboxRadioSwitch>
-				<NcCheckboxRadioSwitch v-model="policy" type="radio" value="skip" name="bt-policy">
-					{{ t('bulktransfer', 'Never touch existing files') }}
-				</NcCheckboxRadioSwitch>
-			</fieldset>
-
-			<NcCheckboxRadioSwitch :model-value="verify"
-				type="checkbox"
-				class="transfer__group"
-				@update:model-value="setVerify">
-				{{ t('bulktransfer', 'Double-check every copy by reading it back (slower, safer)') }}
-			</NcCheckboxRadioSwitch>
-
-			<NcNoteCard v-if="mode === 'move'" type="info">
-				{{ config.skipTrash
-					? t('bulktransfer', 'Originals are deleted permanently (not moved to the trash) once their copy has been checked. Originals in folders other people shared with you go to the trash.')
-					: t('bulktransfer', 'Originals are moved to the trash once their copy has been checked.') }}
-				{{ t('bulktransfer', 'When moving to another storage or group folder, versions, shares, tags and comments of the files are not carried over.') }}
+			<NcNoteCard v-if="isScan" type="info">
+				{{ t('bulktransfer', 'Nextcloud only shows files that were added through Nextcloud. Re-indexing goes through the selected folders and all their subfolders on the server, so files added, changed or removed there by other means (FTP, directly on the server) show up correctly. Nothing is copied or moved.') }}
 			</NcNoteCard>
+
+			<template v-if="!isScan">
+				<div class="transfer__group transfer__destination">
+					<span class="transfer__label">{{ t('bulktransfer', 'Destination folder') }}</span>
+					<code v-if="target">{{ target }}</code>
+					<span v-else class="transfer__note">{{ t('bulktransfer', 'Not chosen yet') }}</span>
+					<NcButton @click="pickTarget">
+						<template #icon><NcIconSvgWrapper :path="mdiFolderOpen" /></template>
+						{{ target ? t('bulktransfer', 'Change…') : t('bulktransfer', 'Choose folder…') }}
+					</NcButton>
+				</div>
+
+				<NcTextField v-model="speedInput"
+					class="transfer__group"
+					type="number"
+					min="0"
+					step="1"
+					:label="t('bulktransfer', 'Speed limit in MB/s (0 = unlimited)')"
+					:helper-text="speedHelp" />
+
+				<fieldset class="transfer__group">
+					<legend>{{ t('bulktransfer', 'If a file already exists at the destination') }}</legend>
+					<NcCheckboxRadioSwitch v-model="policy" type="radio" value="update" name="bt-policy">
+						{{ t('bulktransfer', 'Skip identical files, replace different ones (replaced files go to the trash)') }}
+					</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="policy" type="radio" value="keep_both" name="bt-policy">
+						{{ t('bulktransfer', 'Skip identical files, keep both when different') }}
+					</NcCheckboxRadioSwitch>
+					<NcCheckboxRadioSwitch v-model="policy" type="radio" value="skip" name="bt-policy">
+						{{ t('bulktransfer', 'Never touch existing files') }}
+					</NcCheckboxRadioSwitch>
+				</fieldset>
+
+				<NcCheckboxRadioSwitch :model-value="verify"
+					type="checkbox"
+					class="transfer__group"
+					@update:model-value="setVerify">
+					{{ t('bulktransfer', 'Double-check every copy by reading it back (slower, safer)') }}
+				</NcCheckboxRadioSwitch>
+
+				<NcNoteCard v-if="mode === 'move'" type="info">
+					{{ config.skipTrash
+						? t('bulktransfer', 'Originals are deleted permanently (not moved to the trash) once their copy has been checked. Originals in folders other people shared with you go to the trash.')
+						: t('bulktransfer', 'Originals are moved to the trash once their copy has been checked.') }}
+					{{ t('bulktransfer', 'When moving to another storage or group folder, versions, shares, tags and comments of the files are not carried over.') }}
+				</NcNoteCard>
+			</template>
 			<NcNoteCard v-if="!config.processing.canProcess" type="warning">
 				{{ t('bulktransfer', 'Transfers are currently not being processed on this server. Ask your administrator.') }}
 			</NcNoteCard>
@@ -88,12 +97,12 @@
 			<NcButton @click="emit('close', false)">
 				{{ t('bulktransfer', 'Cancel') }}
 			</NcButton>
-			<NcButton variant="primary" :disabled="!target || busy" @click="submit">
+			<NcButton variant="primary" :disabled="(!target && !isScan) || busy" @click="submit">
 				<template #icon>
 					<NcLoadingIcon v-if="busy" />
-					<NcIconSvgWrapper v-else :path="mdiSwapHorizontal" />
+					<NcIconSvgWrapper v-else :path="isScan ? mdiFolderRefresh : mdiSwapHorizontal" />
 				</template>
-				{{ mode === 'move' ? t('bulktransfer', 'Start moving') : t('bulktransfer', 'Start copying') }}
+				{{ submitLabel }}
 			</NcButton>
 		</template>
 	</NcDialog>
@@ -101,7 +110,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { mdiFolderOpen, mdiSwapHorizontal } from '@mdi/js'
+import { mdiFolderOpen, mdiFolderRefresh, mdiSwapHorizontal } from '@mdi/js'
 import { getFilePickerBuilder, showError, showSuccess } from '@nextcloud/dialogs'
 import { n, t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
@@ -125,6 +134,14 @@ const emit = defineEmits(['close'])
 
 const canMove = computed(() => props.nodes.every((node) => node.canDelete))
 const mode = ref('copy')
+const isScan = computed(() => mode.value === 'scan')
+const submitLabel = computed(() => {
+	switch (mode.value) {
+	case 'move': return t('bulktransfer', 'Start moving')
+	case 'scan': return t('bulktransfer', 'Start re-indexing')
+	default: return t('bulktransfer', 'Start copying')
+	}
+})
 const target = ref('')
 const policy = ref('update')
 const verify = ref(false)
@@ -172,24 +189,30 @@ async function pickTarget() {
 }
 
 async function submit() {
-	if (!target.value || busy.value) {
+	if ((!target.value && !isScan.value) || busy.value) {
 		return
 	}
 	busy.value = true
 	error.value = ''
+	const sources = props.nodes.map((node) => node.path)
 	try {
-		const result = await createJobs({
-			sources: props.nodes.map((node) => node.path),
-			target: target.value,
-			mode: mode.value,
-			rateLimit: fromMBps(speedInput.value),
-			policy: policy.value,
-			verify: verify.value,
-		})
+		const result = await createJobs(isScan.value
+			? { sources, mode: 'scan' }
+			: {
+				sources,
+				target: target.value,
+				mode: mode.value,
+				rateLimit: fromMBps(speedInput.value),
+				policy: policy.value,
+				verify: verify.value,
+			})
 		for (const failure of result.errors ?? []) {
 			showError(`${failure.source}: ${failure.message}`)
 		}
-		showSuccess(n('bulktransfer', 'Transfer started. Click to follow its progress.', '%n transfers started. Click to follow their progress.', result.jobs.length), {
+		const started = isScan.value
+			? n('bulktransfer', 'Re-indexing started. Click to follow its progress.', '%n re-indexes started. Click to follow their progress.', result.jobs.length)
+			: n('bulktransfer', 'Transfer started. Click to follow its progress.', '%n transfers started. Click to follow their progress.', result.jobs.length)
+		showSuccess(started, {
 			onClick: () => { window.location.href = generateUrl('/apps/bulktransfer/') },
 		})
 		emit('close', true)

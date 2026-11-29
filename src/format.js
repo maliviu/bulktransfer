@@ -58,6 +58,8 @@ export const ACTION_LABELS = {
 	deleting: () => t('bulktransfer', 'Removing the original'),
 	moving: () => t('bulktransfer', 'Moving'),
 	cleaning: () => t('bulktransfer', 'Removing empty folders'),
+	indexing: () => t('bulktransfer', 'Checking folder'),
+	sizing: () => t('bulktransfer', 'Updating folder sizes'),
 }
 
 export const ACTIVE_STATUSES = ['queued', 'planning', 'running', 'paused', 'cancelling']

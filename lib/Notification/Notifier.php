@@ -43,6 +43,28 @@ class Notifier implements INotifier {
 		$failed = (int)($params['failed'] ?? 0);
 		$isMove = ($params['mode'] ?? '') === Job::MODE_MOVE;
 
+		if (($params['mode'] ?? '') === Job::MODE_SCAN) {
+			$new = (int)($params['new'] ?? 0);
+			switch ($notification->getSubject()) {
+				case Job::STATUS_COMPLETED:
+					$subject = $l->n('Re-indexed “%1$s”: %n new file or folder found', 'Re-indexed “%1$s”: %n new files or folders found', $new, [$name]);
+					break;
+				case Job::STATUS_COMPLETED_WITH_ERRORS:
+					$subject = $l->n('Re-indexing “%1$s” finished, but %n folder could not be read', 'Re-indexing “%1$s” finished, but %n folders could not be read', $failed, [$name]);
+					break;
+				case Job::STATUS_FAILED:
+					$subject = $l->t('Re-indexing “%1$s” failed', [$name]);
+					$error = (string)($params['error'] ?? '');
+					if ($error !== '') {
+						$notification->setParsedMessage($error);
+					}
+					break;
+				default:
+					throw new UnknownNotificationException();
+			}
+			return $this->finish($notification, $subject);
+		}
+
 		switch ($notification->getSubject()) {
 			case Job::STATUS_COMPLETED:
 				$subject = $isMove
@@ -67,6 +89,10 @@ class Notifier implements INotifier {
 				throw new UnknownNotificationException();
 		}
 
+		return $this->finish($notification, $subject);
+	}
+
+	private function finish(INotification $notification, string $subject): INotification {
 		$notification->setParsedSubject($subject);
 		$notification->setIcon($this->url->getAbsoluteURL($this->url->imagePath(Application::APP_ID, 'app-dark.svg')));
 		$notification->setLink($this->url->linkToRouteAbsolute('bulktransfer.page.index'));

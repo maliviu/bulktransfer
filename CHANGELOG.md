@@ -24,6 +24,8 @@ First release.
 - Recovery after interruptions; takeover of transfers left by a crashed worker.
 - Indexing and comparison of files already present at the destination but missing from Nextcloud's index.
 - Notifications when a transfer finishes or fails.
+- Re-index: make Nextcloud notice files added, changed or removed outside it (FTP, directly on the server)
+  in a folder and all its subfolders, from the Bulk transfer dialog or with `occ bulktransfer:reindex`.
 - `occ bulktransfer:create`, `bulktransfer:list`, `bulktransfer:job` and `bulktransfer:worker` commands.
 
 ### Security

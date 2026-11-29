@@ -5,14 +5,20 @@
 <template>
 	<li class="job" :class="'job--' + job.status">
 		<div class="job__head">
-			<NcIconSvgWrapper class="job__icon" :path="job.mode === 'move' ? mdiFolderMove : mdiContentCopy" />
+			<NcIconSvgWrapper class="job__icon" :path="icon" />
 			<div class="job__title">
 				<strong :title="job.sourcePath">{{ name }}</strong>
 				<span class="job__route">
-					{{ job.mode === 'move' ? t('bulktransfer', 'Move') : t('bulktransfer', 'Copy') }}
-					<span :title="job.sourcePath">{{ sourceFolder }}</span>
-					→
-					<span :title="job.targetPath">{{ job.targetPath }}</span>
+					<template v-if="isScan">
+						{{ t('bulktransfer', 'Re-index') }}
+						<span :title="job.sourcePath">{{ job.sourcePath }}</span>
+					</template>
+					<template v-else>
+						{{ job.mode === 'move' ? t('bulktransfer', 'Move') : t('bulktransfer', 'Copy') }}
+						<span :title="job.sourcePath">{{ sourceFolder }}</span>
+						→
+						<span :title="job.targetPath">{{ job.targetPath }}</span>
+					</template>
 					<span v-if="showOwner"> · {{ job.userId }}</span>
 				</span>
 			</div>
@@ -24,7 +30,13 @@
 			size="medium"
 			:error="job.status === 'failed' || job.filesFailed > 0" />
 
-		<div class="job__stats">
+		<div v-if="isScan" class="job__stats">
+			<span>{{ n('bulktransfer', '{done} of %n folder checked', '{done} of %n folders checked', job.foldersTotal, { done: count(job.foldersDone) }) }}</span>
+			<span>{{ n('bulktransfer', '%n file', '%n files', job.filesFound) }}</span>
+			<span>{{ n('bulktransfer', '%n new', '%n new', job.newEntries) }}</span>
+			<span v-if="job.foldersFailed > 0" class="job__failed">{{ n('bulktransfer', '%n folder could not be read', '%n folders could not be read', job.foldersFailed) }}</span>
+		</div>
+		<div v-else class="job__stats">
 			<span>{{ t('bulktransfer', '{done} of {total}', { done: size(bytesDone), total: size(job.bytesTotal) }) }} ({{ percent }} %)</span>
 			<span>{{ n('bulktransfer', '{done} of %n file', '{done} of %n files', job.filesTotal, { done: count(job.filesDone + job.filesSkipped) }) }}</span>
 			<span v-if="job.filesSkipped > 0">{{ n('bulktransfer', '%n skipped', '%n skipped', job.filesSkipped) }}</span>
@@ -51,21 +63,21 @@
 			</NcButton>
 			<NcButton v-if="canRetry" :disabled="busy" @click="act('retry')">
 				<template #icon><NcIconSvgWrapper :path="mdiRestart" /></template>
-				{{ job.filesFailed > 0 ? t('bulktransfer', 'Retry failed files') : t('bulktransfer', 'Retry') }}
+				{{ job.filesFailed > 0 ? (isScan ? t('bulktransfer', 'Retry failed folders') : t('bulktransfer', 'Retry failed files')) : t('bulktransfer', 'Retry') }}
 			</NcButton>
 			<NcButton v-if="canCancel" :disabled="busy" variant="tertiary" @click="cancel">
 				<template #icon><NcIconSvgWrapper :path="mdiCancel" /></template>
 				{{ t('bulktransfer', 'Cancel') }}
 			</NcButton>
 			<NcButton v-if="job.filesFailed > 0" variant="tertiary" @click="toggleItems('failed')">
-				{{ itemsStatus === 'failed' ? t('bulktransfer', 'Hide failed files') : t('bulktransfer', 'Show failed files') }}
+				{{ itemsStatus === 'failed' ? t('bulktransfer', 'Hide failed') : t('bulktransfer', 'Show failed') }}
 			</NcButton>
 			<NcButton v-if="job.filesSkipped > 0" variant="tertiary" @click="toggleItems('skipped')">
-				{{ itemsStatus === 'skipped' ? t('bulktransfer', 'Hide skipped files') : t('bulktransfer', 'Show skipped files') }}
+				{{ itemsStatus === 'skipped' ? t('bulktransfer', 'Hide skipped') : t('bulktransfer', 'Show skipped') }}
 			</NcButton>
 
 			<NcActions :force-name="false" class="job__more">
-				<NcActionInput v-if="!isFinished"
+				<NcActionInput v-if="!isFinished && !isScan"
 					type="number"
 					v-model="rateInput"
 					:label="t('bulktransfer', 'Speed limit in MB/s (0 = unlimited)')"
@@ -85,7 +97,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { mdiCancel, mdiContentCopy, mdiDelete, mdiFolderMove, mdiPause, mdiPlay, mdiRestart, mdiSpeedometer } from '@mdi/js'
+import { mdiCancel, mdiContentCopy, mdiDelete, mdiFolderMove, mdiFolderRefresh, mdiPause, mdiPlay, mdiRestart, mdiSpeedometer } from '@mdi/js'
 import { showConfirmation, showError } from '@nextcloud/dialogs'
 import { n, t } from '@nextcloud/l10n'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
@@ -110,6 +122,8 @@ const rateInput = ref(String(toMBps(props.job.rateLimit)))
 const itemsStatus = ref(null)
 
 const name = computed(() => basename(props.job.sourcePath))
+const isScan = computed(() => props.job.mode === 'scan')
+const icon = computed(() => ({ move: mdiFolderMove, scan: mdiFolderRefresh })[props.job.mode] ?? mdiContentCopy)
 const sourceFolder = computed(() => props.job.sourcePath.slice(0, props.job.sourcePath.length - name.value.length - 1) || '/')
 const statusLabel = computed(() => (STATUS_LABELS[props.job.status] ?? (() => props.job.status))())
 const actionLabel = computed(() => (ACTION_LABELS[props.job.currentAction] ?? (() => props.job.currentAction))())
@@ -122,6 +136,10 @@ const bytesDone = computed(() => props.job.progressBytes)
 const percent = computed(() => {
 	if (props.job.status === 'completed') {
 		return 100
+	}
+	if (isScan.value) {
+		// the number of folders grows while they are discovered, so stay below 100 % until done
+		return props.job.foldersTotal > 0 ? Math.min(99, Math.floor(100 * props.job.foldersDone / props.job.foldersTotal)) : 0
 	}
 	if (props.job.bytesTotal > 0) {
 		return Math.floor(100 * bytesDone.value / props.job.bytesTotal)
@@ -146,9 +164,10 @@ async function act(action) {
 async function cancel() {
 	const confirmed = await showConfirmation({
 		name: t('bulktransfer', 'Cancel transfer'),
-		text: props.job.mode === 'move'
-			? t('bulktransfer', 'Files that were already moved stay at the destination; the rest stays where it is.')
-			: t('bulktransfer', 'Files that were already copied stay at the destination.'),
+		text: {
+			move: t('bulktransfer', 'Files that were already moved stay at the destination; the rest stays where it is.'),
+			scan: t('bulktransfer', 'Files found so far stay visible in Nextcloud.'),
+		}[props.job.mode] ?? t('bulktransfer', 'Files that were already copied stay at the destination.'),
 		labelConfirm: t('bulktransfer', 'Cancel transfer'),
 		labelReject: t('bulktransfer', 'Keep going'),
 		severity: 'warning',

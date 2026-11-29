@@ -55,6 +55,7 @@ class Engine {
 		private AccessService $access,
 		private Planner $planner,
 		private Transferer $transferer,
+		private Reindexer $reindexer,
 		private StorageOps $ops,
 		private NotificationService $notifications,
 		private IRootFolder $rootFolder,
@@ -158,6 +159,10 @@ class Engine {
 
 		$ctx = new TransferContext($job, $userFolder, $this->jobs, $this->items, $this->locks, $this->settings, $owner, self::LEASE_TTL, $stopRequested);
 		try {
+			if ($job->isScan()) {
+				$this->workScan($ctx, $deadline);
+				return;
+			}
 			$this->ops->cleanupInflight($ctx);
 			switch ($job->getStatus()) {
 				case Job::STATUS_CANCELLING:
@@ -211,6 +216,47 @@ class Engine {
 				// the job may have been deleted meanwhile
 				$this->logger->debug('Could not save the final progress of bulk transfer job ' . $jobId, ['app' => Application::APP_ID, 'exception' => $e]);
 			}
+		}
+	}
+
+	/**
+	 * Re-index jobs (see Reindexer).
+	 *
+	 * @throws JobAbortedException|JobFailedException
+	 */
+	private function workScan(TransferContext $ctx, int $deadline): void {
+		$jobId = $ctx->jobId();
+		$job = $ctx->job;
+		switch ($job->getStatus()) {
+			case Job::STATUS_CANCELLING:
+				$this->finishCancelled($jobId);
+				return;
+			case Job::STATUS_QUEUED:
+			case Job::STATUS_PLANNING:
+				$started = (int)$job->getStartedAt() > 0 ? (int)$job->getStartedAt() : $this->time->getTime();
+				if (!$this->jobs->transition($jobId, [Job::STATUS_QUEUED, Job::STATUS_PLANNING], Job::STATUS_RUNNING, ['started_at' => $started, 'error' => null])) {
+					return;
+				}
+				if ($this->reindexer->start($ctx)) {
+					$this->complete($ctx);
+					return;
+				}
+				break;
+			case Job::STATUS_RUNNING:
+				if (!$this->items->hasItems($jobId)) {
+					// the previous run ended right after it started
+					if ($this->reindexer->start($ctx)) {
+						$this->complete($ctx);
+						return;
+					}
+				} else {
+					// Buffered counts of a crashed run were lost; recount the folders from the items.
+					$this->jobs->setColumns($jobId, $this->reindexer->recount($jobId));
+				}
+				break;
+		}
+		if ($this->reindexer->indexFolders($ctx, $deadline) && $this->reindexer->updateSizes($ctx, $deadline)) {
+			$this->complete($ctx);
 		}
 	}
 

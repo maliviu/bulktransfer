@@ -39,6 +39,9 @@ class NotificationService {
 					'target' => $job->getTargetPath(),
 					'files' => (int)$job->getFilesDone() + (int)$job->getFilesSkipped(),
 					'failed' => (int)$job->getFilesFailed(),
+					// re-index jobs (see Job::MODE_SCAN for what the columns mean there)
+					'found' => (int)$job->getBytesTotal(),
+					'new' => (int)$job->getBytesDone(),
 					'error' => mb_substr((string)$job->getError(), 0, 500),
 				]);
 			$this->manager->notify($notification);

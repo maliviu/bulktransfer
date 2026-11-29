@@ -71,8 +71,14 @@ class JobService {
 		if ($this->userManager->get($userId) === null) {
 			throw new ValidationException($this->l->t('Unknown user “%s”', [$userId]));
 		}
-		if (!in_array($mode, [Job::MODE_COPY, Job::MODE_MOVE], true)) {
+		if (!in_array($mode, Job::MODES, true)) {
 			throw new ValidationException($this->l->t('Unknown mode “%s”', [$mode]));
+		}
+		if ($mode === Job::MODE_SCAN) {
+			return $this->createReindex($userId, $sourcePath, $checkAccess);
+		}
+		if (trim($targetFolder) === '') {
+			throw new ValidationException($this->l->t('Choose a destination folder'));
 		}
 		if (!in_array($policy, Job::POLICIES, true)) {
 			throw new ValidationException($this->l->t('Unknown conflict policy “%s”', [$policy]));
@@ -169,6 +175,55 @@ class JobService {
 	}
 
 	/**
+	 * Re-index a folder (or file): make Nextcloud notice what was added or removed outside it.
+	 *
+	 * @throws ValidationException
+	 */
+	private function createReindex(string $userId, string $sourcePath, bool $checkAccess): Job {
+		try {
+			$source = PathHelper::normalize($sourcePath);
+		} catch (\InvalidArgumentException) {
+			throw new ValidationException($this->l->t('Invalid path'));
+		}
+		if ($source === '/') {
+			throw new ValidationException($this->l->t('Choose a folder to re-index, not your whole Files folder'));
+		}
+		try {
+			$node = $this->rootFolder->getUserFolder($userId)->get($source);
+		} catch (NotFoundException) {
+			throw new ValidationException($this->l->t('“%s” does not exist. If Nextcloud does not show it yet, re-index the folder that contains it.', [$source]));
+		}
+		if (!$node->isReadable()) {
+			throw new ValidationException($this->l->t('You are not allowed to read “%s”', [$source]));
+		}
+		$active = $this->jobs->findJobs($userId, true);
+		if ($checkAccess && count($active) >= self::MAX_ACTIVE_PER_USER) {
+			throw new ValidationException($this->l->t('You have too many unfinished transfers. Wait for some to finish, or cancel some.'));
+		}
+		foreach ($active as $other) {
+			if ($other->isScan() && $other->getSourcePath() === $source) {
+				throw new ValidationException($this->l->t('“%s” is already being re-indexed', [$source]));
+			}
+		}
+
+		$now = $this->time->getTime();
+		$job = new Job();
+		$job->setUserId($userId);
+		$job->setMode(Job::MODE_SCAN);
+		$job->setSourcePath($source);
+		$job->setTargetPath($source);
+		$job->setStatus(Job::STATUS_QUEUED);
+		$job->setConflictPolicy(Job::POLICY_UPDATE);
+		$job->setRateLimit(0);
+		$job->setVerify(0);
+		$job->setRescanTarget(0);
+		$job->setSkipTrash(0);
+		$job->setCreatedAt($now);
+		$job->setUpdatedAt($now);
+		return $this->jobs->insert($job);
+	}
+
+	/**
 	 * @throws DoesNotExistException|AccessDeniedException
 	 */
 	public function getForUser(string $userId, int $jobId): Job {
@@ -240,6 +295,9 @@ class JobService {
 	 * @param int $rateLimit bytes per second, 0 = unlimited (still capped by the admin limit)
 	 */
 	public function setRateLimit(Job $job, int $rateLimit): Job {
+		if ($job->isScan()) {
+			throw new ValidationException($this->l->t('Re-indexing has no speed limit'));
+		}
 		$this->validateRate($rateLimit);
 		$this->jobs->setColumns((int)$job->getId(), ['rate_limit' => $rateLimit]);
 		return $this->jobs->find((int)$job->getId());

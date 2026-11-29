@@ -75,6 +75,14 @@ use OCP\AppFramework\Db\Entity;
 class Job extends Entity implements JsonSerializable {
 	public const MODE_COPY = 'copy';
 	public const MODE_MOVE = 'move';
+	/**
+	 * Re-index: make Nextcloud notice files added to a folder outside it (FTP, directly on the
+	 * server). Counter columns mean: files_total / files_done / files_failed = folders found /
+	 * indexed / failed, bytes_total = files found, bytes_done = new entries. rate_limit holds the
+	 * size the folder had in the index before re-indexing, plus one (0 = unknown).
+	 */
+	public const MODE_SCAN = 'scan';
+	public const MODES = [self::MODE_COPY, self::MODE_MOVE, self::MODE_SCAN];
 
 	public const STATUS_QUEUED = 'queued';
 	public const STATUS_PLANNING = 'planning';
@@ -148,6 +156,10 @@ class Job extends Entity implements JsonSerializable {
 		return $this->getMode() === self::MODE_MOVE;
 	}
 
+	public function isScan(): bool {
+		return $this->getMode() === self::MODE_SCAN;
+	}
+
 	public function isFinished(): bool {
 		return in_array($this->getStatus(), self::FINISHED_STATUSES, true);
 	}
@@ -168,7 +180,7 @@ class Job extends Entity implements JsonSerializable {
 	}
 
 	public function jsonSerialize(): array {
-		return [
+		$data = [
 			'id' => $this->getId(),
 			'userId' => $this->getUserId(),
 			'mode' => $this->getMode(),
@@ -198,5 +210,13 @@ class Job extends Entity implements JsonSerializable {
 			'updatedAt' => (int)$this->getUpdatedAt(),
 			'finishedAt' => (int)$this->getFinishedAt(),
 		];
+		if ($this->isScan()) {
+			$data['foldersTotal'] = (int)$this->getFilesTotal();
+			$data['foldersDone'] = (int)$this->getFilesDone();
+			$data['foldersFailed'] = (int)$this->getFilesFailed();
+			$data['filesFound'] = (int)$this->getBytesTotal();
+			$data['newEntries'] = (int)$this->getBytesDone();
+		}
+		return $data;
 	}
 }

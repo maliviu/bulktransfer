@@ -64,6 +64,8 @@ class TransferContext {
 	private int $deltaFilesSkipped = 0;
 	private int $deltaFilesFailed = 0;
 	private int $deltaBytes = 0;
+	/** @var array<string, int> other counter columns => amount (re-index jobs) */
+	private array $counterDeltas = [];
 
 	public function __construct(
 		public readonly Job $job,
@@ -148,6 +150,17 @@ class TransferContext {
 	}
 
 	/**
+	 * Add to counter columns with the next flush (see JobMapper::increment()).
+	 *
+	 * @param array<string, int> $deltas
+	 */
+	public function addCounterDeltas(array $deltas): void {
+		foreach ($deltas as $column => $delta) {
+			$this->counterDeltas[$column] = ($this->counterDeltas[$column] ?? 0) + $delta;
+		}
+	}
+
+	/**
 	 * Put the file cache propagation of this storage into batch mode until the next flush.
 	 * Must be called before any cache update on that storage.
 	 */
@@ -177,6 +190,11 @@ class TransferContext {
 		if ($this->deltaFilesDone !== 0 || $this->deltaFilesSkipped !== 0 || $this->deltaFilesFailed !== 0 || $this->deltaBytes !== 0) {
 			$this->jobs->addCounters($this->jobId(), $this->deltaFilesDone, $this->deltaFilesSkipped, $this->deltaFilesFailed, $this->deltaBytes);
 			$this->deltaFilesDone = $this->deltaFilesSkipped = $this->deltaFilesFailed = $this->deltaBytes = 0;
+		}
+		if ($this->counterDeltas !== []) {
+			$deltas = $this->counterDeltas;
+			$this->counterDeltas = [];
+			$this->jobs->increment($this->jobId(), $deltas);
 		}
 	}
 
