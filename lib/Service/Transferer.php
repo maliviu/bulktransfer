@@ -27,6 +27,8 @@ use OCP\Lock\LockedException;
  * deletes the original.
  */
 class Transferer {
+	private const SAME_NODE = 'The source and the destination are the same file, reached through two different paths (for example a folder shared twice). Nothing was changed.';
+
 	public function __construct(
 		private StorageOps $ops,
 		private ItemMapper $items,
@@ -57,7 +59,10 @@ class Transferer {
 
 		if ($item->getIsDir()) {
 			$ctx->startFile($sourcePath, 'creating', 0);
-			$this->ops->ensureFolder($ctx, $targetPath);
+			$folder = $this->ops->ensureFolder($ctx, $targetPath);
+			if (StorageOps::isSameNode($source, $folder)) {
+				throw new ItemException(self::SAME_NODE, false);
+			}
 			$this->finish($ctx, $item, Item::STATUS_DONE, null);
 			return;
 		}
@@ -70,7 +75,12 @@ class Transferer {
 		$this->ops->validateName($name);
 		$existing = $this->ops->findExisting($targetParent, $name);
 
-		$replace = false;
+		// Never compare a file with itself: as "identical", a move would delete the only copy.
+		if ($existing !== null && StorageOps::isSameNode($source, $existing)) {
+			throw new ItemException(self::SAME_NODE, false);
+		}
+
+		$replace = null;
 		$finalName = $name;
 		if ($existing instanceof Folder) {
 			throw new ItemException('A folder with the same name exists at the destination', false);
@@ -92,7 +102,7 @@ class Transferer {
 				return;
 			}
 			if ($policy === Job::POLICY_UPDATE) {
-				$replace = true;
+				$replace = $existing;
 			} else {
 				$finalName = PathHelper::uniqueName($name, static fn (string $candidate): bool => $targetParent->nodeExists($candidate));
 				$this->ops->validateName($finalName);

@@ -61,7 +61,7 @@ class SettingsService {
 	 * When moving, delete originals permanently instead of putting them in the trash.
 	 */
 	public function getSkipTrash(): bool {
-		return $this->appConfig->getAppValueBool(self::KEY_SKIP_TRASH, true);
+		return $this->appConfig->getAppValueBool(self::KEY_SKIP_TRASH, false);
 	}
 
 	public function setSkipTrash(bool $skip): void {

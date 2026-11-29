@@ -14,6 +14,7 @@ use OCA\BulkTransfer\Exception\AccessDeniedException;
 use OCA\BulkTransfer\Exception\ValidationException;
 use OCA\BulkTransfer\Service\JobService;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -69,10 +70,10 @@ class CreateJob extends Command {
 				false,
 			);
 		} catch (ValidationException|AccessDeniedException $e) {
-			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			$output->writeln('<error>' . OutputFormatter::escape($e->getMessage()) . '</error>');
 			return 1;
 		}
-		$output->writeln(sprintf('Queued transfer #%d: %s %s → %s', (int)$job->getId(), $job->getMode(), $job->getSourcePath(), $job->getTargetPath()));
+		$output->writeln(OutputFormatter::escape(sprintf('Queued transfer #%d: %s %s → %s', (int)$job->getId(), $job->getMode(), $job->getSourcePath(), $job->getTargetPath())));
 		return 0;
 	}
 }

@@ -55,7 +55,7 @@
 			<fieldset class="transfer__group">
 				<legend>{{ t('bulktransfer', 'If a file already exists at the destination') }}</legend>
 				<NcCheckboxRadioSwitch v-model="policy" type="radio" value="update" name="bt-policy">
-					{{ t('bulktransfer', 'Skip identical files, replace different ones') }}
+					{{ t('bulktransfer', 'Skip identical files, replace different ones (replaced files go to the trash)') }}
 				</NcCheckboxRadioSwitch>
 				<NcCheckboxRadioSwitch v-model="policy" type="radio" value="keep_both" name="bt-policy">
 					{{ t('bulktransfer', 'Skip identical files, keep both when different') }}
@@ -74,7 +74,7 @@
 
 			<NcNoteCard v-if="mode === 'move'" type="info">
 				{{ config.skipTrash
-					? t('bulktransfer', 'Originals are deleted permanently (not moved to the trash) once their copy has been checked.')
+					? t('bulktransfer', 'Originals are deleted permanently (not moved to the trash) once their copy has been checked. Originals in folders other people shared with you go to the trash.')
 					: t('bulktransfer', 'Originals are moved to the trash once their copy has been checked.') }}
 				{{ t('bulktransfer', 'When moving to another storage or group folder, versions, shares, tags and comments of the files are not carried over.') }}
 			</NcNoteCard>

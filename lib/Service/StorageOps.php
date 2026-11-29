@@ -22,6 +22,7 @@ use OCP\Files\InvalidPathException;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use OCP\Files\Storage\ILockingStorage;
+use OCP\Files\Storage\ISharedStorage;
 use OCP\Files\Storage\IStorage;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -38,9 +39,10 @@ use Psr\Log\LoggerInterface;
  * locks use the same keys as the rest of Nextcloud. What we avoid is one activity entry and
  * one set of events per file, which would flood the activity stream on large transfers.
  *
- * Data is written to a hidden ".part" file next to the destination and renamed into place
- * only after it has been checked. Nextcloud's scanner never indexes ".part" files, so users
- * and sync clients never see half-written data.
+ * Data is written to "<name>.ocTransferId<n>.part" next to the destination and renamed into
+ * place only after it has been checked, the same naming Nextcloud uses for uploads: the scanner
+ * never indexes such files (nobody sees half-written data), permission masks allow them in
+ * create-only folders, and server-side encryption derives the right key from the final name.
  */
 class StorageOps {
 	private bool $trashManagerResolved = false;
@@ -51,8 +53,31 @@ class StorageOps {
 		private IFilenameValidator $filenameValidator,
 		private IAppManager $appManager,
 		private JobMapper $jobs,
+		private SettingsService $settings,
 		private LoggerInterface $logger,
 	) {
+	}
+
+	/**
+	 * Whether two nodes are the same file or folder, possibly reached through different paths
+	 * (for example a folder shared twice, or different upper/lower case on a storage that ignores case).
+	 */
+	public static function isSameNode(Node $a, Node $b): bool {
+		$idA = $a->getId();
+		if ($idA > 0 && $idA === $b->getId()) {
+			return true;
+		}
+		return $a->getStorage()->getId() === $b->getStorage()->getId()
+			&& strcasecmp($a->getInternalPath(), $b->getInternalPath()) === 0;
+	}
+
+	/**
+	 * Temporary name for a file while it is copied (see the class comment).
+	 */
+	public static function temporaryName(string $finalName, int $itemId): string {
+		$suffix = '.ocTransferId' . $itemId . '.part';
+		// Keep within the usual 255-byte name limit; such long names lose the final-name prefix.
+		return strlen($finalName) + strlen($suffix) <= 250 ? $finalName . $suffix : '.bulktransfer' . $suffix;
 	}
 
 	public function validateName(string $name): void {
@@ -134,16 +159,17 @@ class StorageOps {
 	/**
 	 * Copy one file into $dstParent under $finalName.
 	 *
-	 * @param bool $replace whether an existing file with that name may be replaced
+	 * @param File|null $replace existing file at the destination that may be replaced; it goes to
+	 *                           the trash once the new copy has been checked
 	 * @return array{size: int, mtime: int} the source size and mtime that were copied
 	 * @throws ItemException
 	 */
-	public function copyFile(TransferContext $ctx, Item $item, File $src, Folder $dstParent, string $finalName, bool $replace, string $displayPath): array {
+	public function copyFile(TransferContext $ctx, Item $item, File $src, Folder $dstParent, string $finalName, ?File $replace, string $displayPath): array {
 		$srcStorage = $src->getStorage();
 		$srcInternal = $src->getInternalPath();
 		$dstStorage = $dstParent->getStorage();
 		$dirInternal = $dstParent->getInternalPath();
-		$tmpName = sprintf('.bulktransfer-%d-%d.part', $ctx->jobId(), (int)$item->getId());
+		$tmpName = self::temporaryName($finalName, (int)$item->getId());
 		$tmpInternal = PathHelper::joinInternal($dirInternal, $tmpName);
 		$finalInternal = PathHelper::joinInternal($dirInternal, $finalName);
 
@@ -154,6 +180,17 @@ class StorageOps {
 		}
 		$srcSize = (int)$srcSize;
 		$srcMtime = (int)$srcMtime;
+
+		if ($replace !== null && !$replace->isDeletable()) {
+			throw new ItemException('Not replaced: you are not allowed to delete the existing file. Choose “keep both” to copy it next to it.', false);
+		}
+		// Nextcloud does not apply quota to ".part" files while they are written (uploads check the
+		// quota up front instead), so check it here, for every file.
+		$free = $dstParent->getFreeSpace();
+		$needed = $srcSize - ($replace !== null ? max(0, (int)$replace->getSize()) : 0);
+		if ($free >= 0 && $needed > $free) {
+			throw new ItemException(sprintf('Not enough free space or quota at the destination (%d bytes needed, %d available)', $needed, (int)$free), false);
+		}
 
 		$ctx->startFile($displayPath, 'copying', $srcSize);
 		// Remember big files in progress so a crash leaves no large hidden leftovers. Small ones are
@@ -286,7 +323,7 @@ class StorageOps {
 			if ((int)$size !== $expectedSize || (int)$mtime !== $expectedMtime) {
 				throw new ItemException('The source file changed during the transfer; it will be transferred again');
 			}
-			$deleted = $this->withTrashPaused((bool)$ctx->job->getSkipTrash(), static fn (): bool => $storage->unlink($internal));
+			$deleted = $this->withTrashPaused($this->skipTrashFor($ctx, $src), static fn (): bool => $storage->unlink($internal));
 			if (!$deleted) {
 				throw new ItemException('Could not delete the source file after copying it');
 			}
@@ -338,7 +375,7 @@ class StorageOps {
 			return false;
 		}
 		$ctx->batchPropagation($storage);
-		$removed = $this->withTrashPaused((bool)$ctx->job->getSkipTrash(), static fn (): bool => $storage->rmdir($internal));
+		$removed = $this->withTrashPaused($this->skipTrashFor($ctx, $folder), static fn (): bool => $storage->rmdir($internal));
 		if ($removed) {
 			$storage->getUpdater()->remove($internal);
 		}
@@ -365,6 +402,17 @@ class StorageOps {
 			$this->logger->warning('Could not clean up interrupted transfer file ' . $path, ['app' => 'bulktransfer', 'exception' => $e]);
 		}
 		$this->jobs->setColumns($ctx->jobId(), ['inflight_path' => null]);
+	}
+
+	/**
+	 * Delete a moved original without the trash only if the job asked for it, the admin setting
+	 * still allows it, and the original is not in a share received from someone else (the owner
+	 * keeps a way back).
+	 */
+	private function skipTrashFor(TransferContext $ctx, Node $node): bool {
+		return (bool)$ctx->job->getSkipTrash()
+			&& $this->settings->getSkipTrash()
+			&& !$node->getStorage()->instanceOfStorage(ISharedStorage::class);
 	}
 
 	/**
@@ -434,36 +482,33 @@ class StorageOps {
 	/**
 	 * Move the checked ".part" file into place and update the file cache.
 	 *
+	 * @param File|null $replace existing file to replace; it is moved to the trash first
 	 * @param int $size size of the new file; passed to the updater as the size difference so parent
-	 *                  folder sizes are adjusted by the (batched) propagator instead of being recomputed.
-	 *                  When a cached file is replaced, the scanner computes the exact difference itself.
+	 *                  folder sizes are adjusted by the (batched) propagator instead of being recomputed
 	 * @param int $mtime modification time to give the file. It is set after the rename: SMB clients
 	 *                   keep the written handle open briefly after fclose() ("deferred close") and the
 	 *                   server stamps the current time when that handle really closes, which the
 	 *                   rename forces. A time set before the rename would be lost.
 	 */
-	private function finalize(TransferContext $ctx, IStorage $storage, string $tmpInternal, string $finalInternal, bool $replace, int $size, int $mtime): void {
+	private function finalize(TransferContext $ctx, IStorage $storage, string $tmpInternal, string $finalInternal, ?File $replace, int $size, int $mtime): void {
+		if ($replace !== null && $storage->file_exists($finalInternal)) {
+			// Through the node API, so the replaced file goes to the trash (with its versions) and the
+			// deletion shows up in the activity stream and audit log, as when a user deletes it.
+			try {
+				$replace->delete();
+			} catch (\Throwable $e) {
+				$this->quietUnlink($storage, $tmpInternal);
+				throw new ItemException('Could not move the existing file to the trash to replace it: ' . $e->getMessage(), true, $e);
+			}
+		}
 		$this->lock($storage, $finalInternal, ILockingProvider::LOCK_EXCLUSIVE);
 		try {
-			$exists = $storage->file_exists($finalInternal);
-			if ($exists && !$replace) {
+			if ($storage->file_exists($finalInternal)) {
 				$this->quietUnlink($storage, $tmpInternal);
 				throw new ItemException('A file with this name appeared at the destination during the transfer');
 			}
-			if ($exists && $storage->is_dir($finalInternal)) {
-				$this->quietUnlink($storage, $tmpInternal);
-				throw new ItemException('A folder with this name exists at the destination', false);
-			}
 			$ctx->batchPropagation($storage);
 			$renamed = $storage->rename($tmpInternal, $finalInternal);
-			if (!$renamed && $exists) {
-				// Some storages refuse to rename onto an existing file: remove it first.
-				// The replaced file goes to the trash when the trash bin is enabled.
-				if ($storage->unlink($finalInternal)) {
-					$storage->getUpdater()->remove($finalInternal);
-				}
-				$renamed = $storage->rename($tmpInternal, $finalInternal);
-			}
 			if (!$renamed) {
 				$this->quietUnlink($storage, $tmpInternal);
 				throw new ItemException('Could not put the file in place at the destination');

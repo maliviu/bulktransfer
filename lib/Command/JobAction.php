@@ -15,6 +15,7 @@ use OCA\BulkTransfer\Exception\ValidationException;
 use OCA\BulkTransfer\Service\JobService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -82,12 +83,12 @@ class JobAction extends Command {
 				case 'skipped':
 					$status = $action === 'failed' ? Item::STATUS_FAILED : Item::STATUS_SKIPPED;
 					foreach ($this->jobService->listItems($job, $status, (int)$input->getOption('limit')) as $item) {
-						$output->writeln(sprintf('%s%s  %s', $item->getRelPath(), $item->getIsDir() ? '/' : '', (string)$item->getError()));
+						$output->writeln(OutputFormatter::escape(sprintf('%s%s  %s', $item->getRelPath(), $item->getIsDir() ? '/' : '', (string)$item->getError())));
 					}
 					return 0;
 			}
 		} catch (ValidationException $e) {
-			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			$output->writeln('<error>' . OutputFormatter::escape($e->getMessage()) . '</error>');
 			return 1;
 		}
 		$output->writeln((string)json_encode($job->jsonSerialize(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));

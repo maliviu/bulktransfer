@@ -14,6 +14,7 @@ use OCA\BulkTransfer\Db\JobMapper;
 use OCA\BulkTransfer\Db\LockMapper;
 use OCP\Util;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -59,13 +60,13 @@ class ListJobs extends Command {
 			$done = $job->progressBytes();
 			$table->addRow([
 				(int)$job->getId(),
-				$job->getUserId(),
+				OutputFormatter::escape($job->getUserId()),
 				$job->getMode(),
 				$job->getStatus() . ($job->getCurrentAction() ? ' (' . $job->getCurrentAction() . ')' : ''),
 				sprintf('%5.1f%% %s / %s', min(100, 100 * $done / $total), Util::humanFileSize($done), Util::humanFileSize((int)$job->getBytesTotal())),
 				sprintf('%d/%d/%d/%d', (int)$job->getFilesDone(), (int)$job->getFilesSkipped(), (int)$job->getFilesFailed(), (int)$job->getFilesTotal()),
 				(int)$job->getSpeed() > 0 ? Util::humanFileSize((int)$job->getSpeed()) . '/s' : '',
-				$job->getSourcePath() . ' → ' . $job->getTargetPath(),
+				OutputFormatter::escape($job->getSourcePath() . ' → ' . $job->getTargetPath()),
 			]);
 		}
 		$table->render();

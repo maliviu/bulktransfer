@@ -140,6 +140,18 @@ class JobMapper extends QBMapper {
 	}
 
 	/**
+	 * Count one more unexpected end of the process working on this job. Returns the new count.
+	 */
+	public function addRestart(int $id): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('restarts', $qb->createFunction($qb->getColumnName('restarts') . ' + 1'))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
+		return (int)$this->find($id)->getRestarts();
+	}
+
+	/**
 	 * @return array{status: string, rateLimit: int}|null null when the job was deleted
 	 */
 	public function getControl(int $id): ?array {

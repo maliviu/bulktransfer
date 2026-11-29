@@ -28,6 +28,11 @@ use OCP\IUserManager;
  * The worker only ever reacts to the status set here.
  */
 class JobService {
+	/** Slowest allowed speed limit (bytes/s). Slower limits would make single reads sleep for minutes. */
+	public const MIN_RATE = 100_000;
+	/** Queued, running or paused transfers one user may have at a time. */
+	public const MAX_ACTIVE_PER_USER = 100;
+
 	public function __construct(
 		private JobMapper $jobs,
 		private ItemMapper $items,
@@ -72,8 +77,8 @@ class JobService {
 		if (!in_array($policy, Job::POLICIES, true)) {
 			throw new ValidationException($this->l->t('Unknown conflict policy “%s”', [$policy]));
 		}
-		if ($rateLimit !== null && $rateLimit < 0) {
-			throw new ValidationException($this->l->t('The speed limit cannot be negative'));
+		if ($rateLimit !== null) {
+			$this->validateRate($rateLimit);
 		}
 		try {
 			$source = PathHelper::normalize($sourcePath);
@@ -108,13 +113,39 @@ class JobService {
 		if (!$dst->isCreatable()) {
 			throw new ValidationException($this->l->t('You are not allowed to add files to “%s”', [$target]));
 		}
+		if ($mode === Job::MODE_MOVE && $src->getInternalPath() === '') {
+			// The top folder (or file) of a share, group folder or external storage: Nextcloud would only
+			// move the mount point, but moving the contents would delete them for everyone who has access.
+			throw new ValidationException($this->l->t('“%s” is shared with you or is a group folder or external storage. Moving it would remove it for everyone; copy it instead, or move the items inside it.', [$source]));
+		}
 		if (PathHelper::isSameOrInside($target, $source)) {
 			throw new ValidationException($this->l->t('The destination cannot be inside the source'));
 		}
 		if (PathHelper::dirname($source) === $target) {
 			throw new ValidationException($this->l->t('“%1$s” is already in “%2$s”', [PathHelper::basename($source), $target]));
 		}
-		foreach ($this->jobs->findJobs($userId, true) as $other) {
+		// Different paths can lead to the same files (a folder shared twice, upper/lower case on some
+		// storages): compare identities too, not only path names.
+		$node = $dst;
+		for ($depth = 0; $depth < 1000; $depth++) {
+			if (StorageOps::isSameNode($node, $src)) {
+				throw new ValidationException($this->l->t('The destination cannot be inside the source'));
+			}
+			if ($node->getPath() === $userFolder->getPath()) {
+				break;
+			}
+			$node = $node->getParent();
+		}
+		$name = PathHelper::basename($source);
+		if ($dst->nodeExists($name) && StorageOps::isSameNode($dst->get($name), $src)) {
+			throw new ValidationException($this->l->t('“%1$s” is already in “%2$s”', [$name, $target]));
+		}
+
+		$active = $this->jobs->findJobs($userId, true);
+		if ($checkAccess && count($active) >= self::MAX_ACTIVE_PER_USER) {
+			throw new ValidationException($this->l->t('You have too many unfinished transfers. Wait for some to finish, or cancel some.'));
+		}
+		foreach ($active as $other) {
 			if ($other->getSourcePath() === $source) {
 				throw new ValidationException($this->l->t('A transfer of “%s” is already in progress', [$source]));
 			}
@@ -164,7 +195,7 @@ class JobService {
 
 	public function resume(Job $job): Job {
 		$planned = $this->items->hasItems((int)$job->getId()) && (int)$job->getFilesTotal() > 0;
-		$this->requireTransition($job, [Job::STATUS_PAUSED], $planned ? Job::STATUS_RUNNING : Job::STATUS_QUEUED, ['error' => null]);
+		$this->requireTransition($job, [Job::STATUS_PAUSED], $planned ? Job::STATUS_RUNNING : Job::STATUS_QUEUED, ['error' => null, 'restarts' => 0]);
 		return $this->jobs->find((int)$job->getId());
 	}
 
@@ -189,13 +220,14 @@ class JobService {
 		$id = (int)$job->getId();
 		$from = [Job::STATUS_COMPLETED_WITH_ERRORS, Job::STATUS_FAILED, Job::STATUS_PAUSED];
 		if ((int)$job->getFastRename() === 1 || !$this->items->hasItems($id)) {
-			$this->requireTransition($job, $from, Job::STATUS_QUEUED, ['error' => null, 'finished_at' => 0]);
+			$this->requireTransition($job, $from, Job::STATUS_QUEUED, ['error' => null, 'finished_at' => 0, 'restarts' => 0]);
 			return $this->jobs->find($id);
 		}
 		$failedBytes = $this->items->sumFileSizes($id, Item::STATUS_FAILED);
 		$this->requireTransition($job, $from, Job::STATUS_RUNNING, [
 			'error' => null,
 			'finished_at' => 0,
+			'restarts' => 0,
 			'files_failed' => 0,
 			'bytes_done' => max(0, (int)$job->getBytesDone() - $failedBytes),
 		]);
@@ -208,9 +240,7 @@ class JobService {
 	 * @param int $rateLimit bytes per second, 0 = unlimited (still capped by the admin limit)
 	 */
 	public function setRateLimit(Job $job, int $rateLimit): Job {
-		if ($rateLimit < 0) {
-			throw new ValidationException($this->l->t('The speed limit cannot be negative'));
-		}
+		$this->validateRate($rateLimit);
 		$this->jobs->setColumns((int)$job->getId(), ['rate_limit' => $rateLimit]);
 		return $this->jobs->find((int)$job->getId());
 	}
@@ -232,6 +262,18 @@ class JobService {
 	 */
 	public function listItems(Job $job, int $status, int $limit = 100, int $offset = 0): array {
 		return $this->items->findByStatus((int)$job->getId(), $status, min(500, max(1, $limit)), max(0, $offset));
+	}
+
+	/**
+	 * @throws ValidationException
+	 */
+	public function validateRate(int $rate): void {
+		if ($rate < 0) {
+			throw new ValidationException($this->l->t('The speed limit cannot be negative'));
+		}
+		if ($rate > 0 && $rate < self::MIN_RATE) {
+			throw new ValidationException($this->l->t('The speed limit must be 0 (unlimited) or at least 0.1 MB/s'));
+		}
 	}
 
 	/**

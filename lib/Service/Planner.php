@@ -123,12 +123,31 @@ class Planner {
 		$skipped = 0;
 		/** @var list<array{Folder, string}> $stack */
 		$stack = [[$source, $name]];
+		$isMove = $ctx->job->isMove();
 		while ($stack !== []) {
 			[$folder, $relPath] = array_pop($stack);
+			$seen = [];
 			foreach ($folder->getDirectoryListing() as $child) {
 				$childPath = $relPath . '/' . $child->getName();
 				$isDir = $child instanceof Folder;
-				if ($child->getMountPoint()->getMountPoint() !== $rootMount) {
+				$lower = mb_strtolower($child->getName(), 'UTF-8');
+				$caseTwin = $isMove && isset($seen[$lower]);
+				$seen[$lower] = true;
+				if ($caseTwin) {
+					// Storages that ignore upper/lower case (SMB, macOS, Windows) would make the two
+					// overwrite each other at the destination, and a move then deletes both originals.
+					$rows[] = [
+						'relPath' => $childPath,
+						'isDir' => $isDir,
+						'size' => 0,
+						'mtime' => 0,
+						'status' => Item::STATUS_SKIPPED,
+						'error' => 'Not moved: another item in the same folder has the same name apart from upper/lower case. Move it separately.',
+					];
+					if (!$isDir) {
+						$skipped++;
+					}
+				} elseif ($child->getMountPoint()->getMountPoint() !== $rootMount) {
 					$rows[] = [
 						'relPath' => $childPath,
 						'isDir' => $isDir,

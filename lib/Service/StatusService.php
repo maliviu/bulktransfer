@@ -29,13 +29,19 @@ class StatusService {
 	 * @return array<string, mixed>
 	 */
 	public function forUser(string $userId): array {
+		$isAdmin = $this->access->isAdmin($userId);
+		$processing = $this->processing();
+		if (!$isAdmin) {
+			// host name and process ID of the worker are none of a regular user's business
+			$processing['lastOwner'] = null;
+		}
 		return [
 			'canUse' => $this->access->canUse($userId),
-			'isAdmin' => $this->access->isAdmin($userId),
+			'isAdmin' => $isAdmin,
 			'defaultRateLimit' => $this->settings->getDefaultRateLimit(),
 			'globalRateLimit' => $this->settings->getGlobalRateLimit(),
 			'skipTrash' => $this->settings->getSkipTrash() && $this->ops->canSkipTrash(),
-			'processing' => $this->processing(),
+			'processing' => $processing,
 		];
 	}
 

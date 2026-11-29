@@ -22,7 +22,7 @@
 
 Transfers are processed by Nextcloud's background jobs, which must run via system cron. For faster processing an optional
 dedicated worker (`occ bulktransfer:worker`) can be run as a service. See the [README](https://github.com/maliviu/bulktransfer#readme) for details.]]></description>
-	<version>0.1.0</version>
+	<version>0.2.0</version>
 	<licence>agpl</licence>
 	<author homepage="https://github.com/maliviu">maliviu</author>
 	<namespace>BulkTransfer</namespace>

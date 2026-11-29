@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\BulkTransfer\Controller;
 
 use OCA\BulkTransfer\AppInfo\Application;
+use OCA\BulkTransfer\Service\JobService;
 use OCA\BulkTransfer\Service\SettingsService;
 use OCA\BulkTransfer\Service\StatusService;
 use OCA\BulkTransfer\Settings\Admin;
@@ -49,8 +50,10 @@ class SettingsApiController extends OCSController {
 	#[AuthorizedAdminSetting(settings: Admin::class)]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/settings')]
 	public function update(?int $globalRateLimit = null, ?int $defaultRateLimit = null, ?array $allowedGroups = null, ?bool $skipTrash = null): DataResponse {
-		if (($globalRateLimit ?? 0) < 0 || ($defaultRateLimit ?? 0) < 0) {
-			throw new OCSBadRequestException('Speed limits cannot be negative');
+		foreach ([$globalRateLimit, $defaultRateLimit] as $rate) {
+			if ($rate !== null && ($rate < 0 || ($rate > 0 && $rate < JobService::MIN_RATE))) {
+				throw new OCSBadRequestException('Speed limits must be 0 (unlimited) or at least 0.1 MB/s');
+			}
 		}
 		if ($globalRateLimit !== null) {
 			$this->settings->setGlobalRateLimit($globalRateLimit);

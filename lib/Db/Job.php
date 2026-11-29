@@ -69,6 +69,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setUpdatedAt(int $updatedAt)
  * @method int getFinishedAt()
  * @method void setFinishedAt(int $finishedAt)
+ * @method int getRestarts()
+ * @method void setRestarts(int $restarts)
  */
 class Job extends Entity implements JsonSerializable {
 	public const MODE_COPY = 'copy';
@@ -126,13 +128,14 @@ class Job extends Entity implements JsonSerializable {
 	protected $startedAt;
 	protected $updatedAt;
 	protected $finishedAt;
+	protected $restarts;
 
 	public function __construct() {
 		foreach ([
 			'rateLimit', 'verify', 'rescanTarget', 'skipTrash', 'fastRename',
 			'filesTotal', 'filesDone', 'filesSkipped', 'filesFailed',
 			'bytesTotal', 'bytesDone', 'currentBytes', 'currentTotal', 'speed',
-			'createdAt', 'startedAt', 'updatedAt', 'finishedAt',
+			'createdAt', 'startedAt', 'updatedAt', 'finishedAt', 'restarts',
 		] as $field) {
 			$this->addType($field, 'integer');
 		}

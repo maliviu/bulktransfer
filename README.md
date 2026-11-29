@@ -57,7 +57,7 @@ Selecting several items creates one transfer per item.
 | Groups that may use Bulk Transfer | `admin` | Administrators can always use it. |
 | Maximum speed of any transfer | unlimited | A cap for all transfers, whatever their own limit. |
 | Default speed limit for new transfers | unlimited | Pre-filled in the dialog. |
-| Delete originals permanently when moving | on | Each original is deleted only after its copy was checked; it skips the trash. When off, originals go to the trash. |
+| Delete originals permanently when moving | off | When on, each moved original is deleted without going to the trash (only after its copy was checked). Originals in folders shared with the user by someone else always go to the trash. |
 
 ### Dedicated worker (recommended for large transfers)
 
@@ -72,7 +72,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now nextcloud-bulktransfer
 ```
 
-While the worker runs, the cron job leaves transfers to it. The worker restarts itself every hour on purpose
+While the worker runs, the cron job leaves transfers to it. The worker starts a separate short-lived process
+for each slice of work (so permission changes apply right away), restarts itself every hour on purpose
 (systemd starts a fresh process) and pauses while Nextcloud is in maintenance mode.
 
 ### Command line
@@ -98,7 +99,18 @@ While the worker runs, the cron job leaves transfers to it. The worker restarts 
   **file versions, shares, tags and comments are not carried over**.
 - Storages mounted *inside* the source folder (shares, external storages) are not entered; they are listed as
   skipped.
-- Only one transfer is processed at a time, in the order they were started.
+- The top folder of a share, group folder or external storage cannot be moved (that would empty it for everyone
+  who has access); copy it, or move the items inside it.
+- Files replaced at the destination ("replace different ones") are moved to the trash first.
+- When moving, two items in one folder whose names differ only in upper/lower case are not both moved (storages
+  that ignore case would merge them); the second one is skipped with an explanation.
+- Free space and quota at the destination are checked before every file.
+- Only one transfer is processed at a time, in the order they were started. Each user can have up to 100
+  unfinished transfers. Speed limits are 0 (unlimited) or at least 0.1 MB/s.
+- Permissions are checked again for every slice of work (at least once a minute with the worker): a transfer
+  stops when its user is disabled or loses access to the app, and revoked shares apply to it right away.
+- If the process working on a transfer dies three times in a row (for example out of memory), the transfer is
+  stopped so the others can continue; retry it after fixing the cause.
 - With Cron only: if the server crashes in the middle of a slice, Nextcloud can keep that background job
   locked for up to 12 hours before running it again. The dedicated worker does not have this delay.
 

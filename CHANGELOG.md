@@ -24,4 +24,19 @@ All notable changes to this project are documented here. The format is based on
 - Notifications when a transfer finishes or fails.
 - `occ bulktransfer:create`, `bulktransfer:list`, `bulktransfer:job` and `bulktransfer:worker` commands.
 
+### Security
+- Never delete an original when the destination turns out to be the same file through another path
+  (a folder shared twice, or different upper/lower case on storages that ignore case).
+- Refuse to move the top folder of a share, group folder or external storage.
+- Check free space and quota before every file; temporary files use Nextcloud's upload naming, so permission
+  masks and server-side encryption treat them like uploads.
+- Replaced files go to the trash. Originals in shares received from others always go to the trash. Permanent
+  deletion of moved originals is now off by default and is re-checked while a transfer runs.
+- The worker runs every slice in a fresh process and re-checks that the user is enabled and allowed, so
+  revoked access, shares and permissions apply at once.
+- Minimum speed limit of 0.1 MB/s, at most 100 unfinished transfers per user, and transfers that keep crashing
+  the worker are stopped instead of blocking the queue.
+- Users see generic messages for unexpected errors (details go to the log); worker host names are shown to
+  admins only; file names are escaped in `occ` output.
+
 [Unreleased]: https://github.com/maliviu/bulktransfer/commits/main

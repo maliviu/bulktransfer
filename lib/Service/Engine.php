@@ -41,6 +41,9 @@ class Engine {
 	public const LEASE_TTL = 300;
 	private const ITEM_BATCH = 200;
 	private const MAX_CONSECUTIVE_FAILURES = 20;
+	/** A job whose process dies this often (out of memory, crash) is stopped so others can run. */
+	private const MAX_RESTARTS = 3;
+	private const DETAILS_IN_LOG = 'Unexpected error; the details are in the Nextcloud log';
 
 	private ?string $lastError = null;
 
@@ -49,6 +52,7 @@ class Engine {
 		private ItemMapper $items,
 		private LockMapper $locks,
 		private SettingsService $settings,
+		private AccessService $access,
 		private Planner $planner,
 		private Transferer $transferer,
 		private StorageOps $ops,
@@ -62,6 +66,13 @@ class Engine {
 	}
 
 	/**
+	 * Whether a slice would find something to do. Cheap: no user files are touched.
+	 */
+	public function hasWork(): bool {
+		return !$this->config->getSystemValueBool('maintenance', false) && $this->jobs->findNextRunnable() !== null;
+	}
+
+	/**
 	 * Work on the next job for about $maxSeconds. Time is checked between files, so a large
 	 * file in progress is allowed to finish.
 	 *
@@ -72,6 +83,9 @@ class Engine {
 		if ($this->config->getSystemValueBool('maintenance', false)) {
 			return false;
 		}
+		// A lease that was not released means its holder died (or hung past the lease).
+		$previous = $this->locks->get(LockMapper::ENGINE);
+		$crashed = $previous !== null && $previous['expires'] > 0 && $previous['owner'] !== $owner;
 		if (!$this->locks->acquire(LockMapper::ENGINE, $owner, self::LEASE_TTL)) {
 			// The previous holder may have crashed on this very machine: no need to wait for its lease.
 			$holder = $this->locks->get(LockMapper::ENGINE)['owner'] ?? null;
@@ -86,6 +100,9 @@ class Engine {
 			if ($job === null) {
 				return false;
 			}
+			if ($crashed && $this->countRestart($job)) {
+				return true;
+			}
 			$this->work($job, $owner, $this->time->getTime() + max(1, $maxSeconds), $stopRequested);
 			return true;
 		} finally {
@@ -93,16 +110,49 @@ class Engine {
 		}
 	}
 
+	/**
+	 * The previous process died while working on $job (it was planning, running or cancelling).
+	 * Returns true when the job was stopped because that happened too often.
+	 */
+	private function countRestart(Job $job): bool {
+		if (!in_array($job->getStatus(), [Job::STATUS_PLANNING, Job::STATUS_RUNNING, Job::STATUS_CANCELLING], true)) {
+			return false;
+		}
+		$jobId = (int)$job->getId();
+		$restarts = $this->jobs->addRestart($jobId);
+		$this->logger->warning('Bulk transfer job ' . $jobId . ': the process working on it ended unexpectedly (' . $restarts . ' times so far)', ['app' => Application::APP_ID]);
+		if ($restarts < self::MAX_RESTARTS) {
+			return false;
+		}
+		$this->fail($jobId, sprintf('Stopped because the background process ended unexpectedly %d times while working on this transfer (for example by running out of memory). Check the Nextcloud log, then retry.', $restarts));
+		return true;
+	}
+
 	private function work(Job $job, string $owner, int $deadline, ?Closure $stopRequested): void {
 		$jobId = (int)$job->getId();
-		if ($this->userManager->get($job->getUserId()) === null) {
+		$userId = $job->getUserId();
+		$user = $this->userManager->get($userId);
+		if ($user === null) {
 			$this->fail($jobId, 'The user who started this transfer no longer exists');
 			return;
 		}
+		// Checked at every slice, so a disabled account or lost access stops the transfer.
+		if ($job->getStatus() !== Job::STATUS_CANCELLING && (!$user->isEnabled() || !$this->access->canUse($userId))) {
+			$this->jobs->transition($jobId, [Job::STATUS_QUEUED, Job::STATUS_PLANNING, Job::STATUS_RUNNING], Job::STATUS_PAUSED, [
+				'error' => $user->isEnabled()
+					? 'Paused: the account that started this transfer is no longer allowed to use Bulk Transfer'
+					: 'Paused: the account that started this transfer is disabled',
+				'current_path' => null,
+				'current_action' => null,
+				'speed' => 0,
+			]);
+			return;
+		}
 		try {
-			$userFolder = $this->rootFolder->getUserFolder($job->getUserId());
+			$userFolder = $this->rootFolder->getUserFolder($userId);
 		} catch (\Throwable $e) {
-			$this->fail($jobId, 'Could not open the files of ' . $job->getUserId() . ': ' . $e->getMessage());
+			$this->logger->error('Bulk transfer job ' . $jobId . ': could not open the files of ' . $userId, ['app' => Application::APP_ID, 'exception' => $e]);
+			$this->fail($jobId, 'Could not open the files of the account that started this transfer; the details are in the Nextcloud log');
 			return;
 		}
 
@@ -143,7 +193,7 @@ class Engine {
 			$this->fail($jobId, $e->getMessage());
 		} catch (\Throwable $e) {
 			$this->logger->error('Bulk transfer job ' . $jobId . ' failed unexpectedly', ['app' => Application::APP_ID, 'exception' => $e]);
-			$this->fail($jobId, 'Unexpected error: ' . $e->getMessage());
+			$this->fail($jobId, self::DETAILS_IN_LOG);
 		} finally {
 			$ctx->endFile();
 			// Planning and rescans list folders too; do not keep the last one open while idle.
@@ -192,12 +242,12 @@ class Engine {
 				} catch (LockedException $e) {
 					$this->itemFailed($ctx, $item, 'The file is locked by another operation', true, $e);
 				} catch (StorageNotAvailableException $e) {
-					$this->itemFailed($ctx, $item, 'Storage not available: ' . $e->getMessage(), true, $e);
+					$this->itemFailed($ctx, $item, 'The storage is not available', true, $e);
 				} catch (NotPermittedException|ForbiddenException $e) {
 					$this->itemFailed($ctx, $item, 'Not permitted: ' . $e->getMessage(), false, $e);
 				} catch (\Throwable $e) {
 					$this->logger->error('Bulk transfer job ' . $jobId . ': unexpected error on ' . $item->getRelPath(), ['app' => Application::APP_ID, 'exception' => $e]);
-					$this->itemFailed($ctx, $item, $e->getMessage(), true, $e);
+					$this->itemFailed($ctx, $item, self::DETAILS_IN_LOG, true, $e);
 				} finally {
 					StorageOps::releaseDirectoryHandle();
 				}
