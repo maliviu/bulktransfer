@@ -15,7 +15,11 @@
 			{{ t('bulktransfer', 'Transfers are not processed: background jobs are set to "{mode}". Switch them to "Cron" in the Basic settings, or run "occ bulktransfer:worker" as a service.', { mode: processing.cronMode }) }}
 		</NcNoteCard>
 
-		<NcSettingsSelectGroup v-model="allowedGroups"
+		<label class="settings__label" for="bulktransfer-allowed-groups">
+			{{ t('bulktransfer', 'Groups that may use Bulk Transfer (administrators always can)') }}
+		</label>
+		<NcSettingsSelectGroup id="bulktransfer-allowed-groups"
+			v-model="allowedGroups"
 			class="settings__field"
 			:label="t('bulktransfer', 'Groups that may use Bulk Transfer (administrators always can)')" />
 
@@ -93,6 +97,10 @@ async function save() {
 </script>
 
 <style scoped>
+.settings__label {
+	display: block;
+	margin-bottom: 4px;
+}
 .settings__field {
 	display: block;
 	max-width: 600px;

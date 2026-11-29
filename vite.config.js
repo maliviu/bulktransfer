@@ -10,7 +10,8 @@ export default createAppConfig({
 	files: join(import.meta.dirname, 'src', 'files.js'),
 	admin: join(import.meta.dirname, 'src', 'admin.js'),
 }, {
-	inlineCSS: true,
+	// Several entry points (Files action, page, admin settings): each must inject the styles it uses.
+	inlineCSS: { relativeCSSInjection: true },
 	thirdPartyLicense: false,
 	extractLicenseInformation: false,
 })

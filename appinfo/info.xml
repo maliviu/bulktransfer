@@ -31,6 +31,10 @@ dedicated worker (`occ bulktransfer:worker`) can be run as a service. See the [R
 	<website>https://github.com/maliviu/bulktransfer</website>
 	<bugs>https://github.com/maliviu/bulktransfer/issues</bugs>
 	<repository type="git">https://github.com/maliviu/bulktransfer.git</repository>
+	<screenshot>https://raw.githubusercontent.com/maliviu/bulktransfer/main/screenshots/transfers.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/maliviu/bulktransfer/main/screenshots/dialog.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/maliviu/bulktransfer/main/screenshots/files-menu.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/maliviu/bulktransfer/main/screenshots/admin.png</screenshot>
 	<dependencies>
 		<php min-version="8.2"/>
 		<nextcloud min-version="33" max-version="35"/>

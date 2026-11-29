@@ -144,7 +144,6 @@ onBeforeUnmount(() => {
 	justify-content: space-between;
 	flex-wrap: wrap;
 	gap: 12px;
-	margin-inline-start: 44px;
 }
 .transfers__hint {
 	color: var(--color-text-maxcontrast);

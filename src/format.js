@@ -12,7 +12,8 @@ export const toMBps = (bytesPerSecond) => (bytesPerSecond > 0 ? Math.round(bytes
 export const fromMBps = (value) => Math.max(0, Math.round(Number(value || 0) * MB))
 
 export const size = (bytes) => formatFileSize(Math.max(0, bytes || 0), true)
-export const speed = (bytesPerSecond) => (bytesPerSecond > 0 ? t('bulktransfer', '{size}/s', { size: formatFileSize(bytesPerSecond, true) }) : '')
+// Speeds in decimal units, the same MB/s the user types in (sizes stay binary, like in the Files app).
+export const speed = (bytesPerSecond) => (bytesPerSecond > 0 ? t('bulktransfer', '{size}/s', { size: formatFileSize(bytesPerSecond, true, false, true) }) : '')
 export const count = (value) => Number(value || 0).toLocaleString()
 
 /**

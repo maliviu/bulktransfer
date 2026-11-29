@@ -65,7 +65,7 @@ class ListJobs extends Command {
 				$job->getStatus() . ($job->getCurrentAction() ? ' (' . $job->getCurrentAction() . ')' : ''),
 				sprintf('%5.1f%% %s / %s', min(100, 100 * $done / $total), Util::humanFileSize($done), Util::humanFileSize((int)$job->getBytesTotal())),
 				sprintf('%d/%d/%d/%d', (int)$job->getFilesDone(), (int)$job->getFilesSkipped(), (int)$job->getFilesFailed(), (int)$job->getFilesTotal()),
-				(int)$job->getSpeed() > 0 ? Util::humanFileSize((int)$job->getSpeed()) . '/s' : '',
+				(int)$job->getSpeed() > 0 ? sprintf('%.1f MB/s', (int)$job->getSpeed() / 1_000_000) : '',
 				OutputFormatter::escape($job->getSourcePath() . ' → ' . $job->getTargetPath()),
 			]);
 		}

@@ -12,6 +12,12 @@ out (or the browser is closed) the move stops halfway, leaving files at the dest
 does not know about. Bulk Transfer does the same work in the background, one file at a time, and
 remembers where it was.
 
+![Transfers page with a running and a finished transfer](screenshots/transfers.png)
+
+| Start from the Files app | Choose what to do |
+|---|---|
+| ![The “Bulk transfer…” entry in the Files app's right-click menu](screenshots/files-menu.png) | ![The transfer dialog with destination, speed limit and conflict options](screenshots/dialog.png) |
+
 ## Features
 
 - **Background processing**: start a transfer and close the browser; it keeps going.
