@@ -91,6 +91,28 @@ class TransferTest extends DatabaseTestCase {
 		$manager->createShare($share);
 	}
 
+	/**
+	 * Set up all of a user's mounts from scratch, so shares created moments ago are mounted (Nextcloud
+	 * otherwise sets up mounts per path and may rely on a cached list of the user's mounts).
+	 */
+	private function remount(IUser $user): Folder {
+		\OC_Util::tearDownFS();
+		$folder = $this->files($user);
+		$folder->getDirectoryListing();
+		return $folder;
+	}
+
+	private function describe(int $jobId): string {
+		$job = $this->job($jobId);
+		$items = [];
+		foreach ([Item::STATUS_FAILED, Item::STATUS_SKIPPED, Item::STATUS_DONE] as $status) {
+			foreach ($this->service->listItems($job, $status) as $item) {
+				$items[] = $status . ' ' . $item->getRelPath() . ' ' . (string)$item->getError();
+			}
+		}
+		return json_encode(['status' => $job->getStatus(), 'error' => $job->getError(), 'items' => $items], JSON_UNESCAPED_SLASHES) ?: '';
+	}
+
 	private function runUntilIdle(): void {
 		for ($i = 0; $i < 50; $i++) {
 			if (!$this->engine->runSlice('worker:integration:' . getmypid(), 30)) {
@@ -135,7 +157,7 @@ class TransferTest extends DatabaseTestCase {
 		$sub->newFolder('inner')->newFile('f.txt', 'only copy');
 		$this->share($alice, $project, $carol);
 		$this->share($alice, $sub, $carol);
-		$carolFiles = $this->files($carol);
+		$carolFiles = $this->remount($carol);
 		$this->assertTrue($carolFiles->nodeExists('/P/Sub/inner/f.txt'));
 		$this->assertTrue($carolFiles->nodeExists('/Sub/inner/f.txt'));
 
@@ -169,7 +191,7 @@ class TransferTest extends DatabaseTestCase {
 		$id = (int)$this->realJobs->insert($job)->getId();
 		$this->runUntilIdle();
 
-		$this->assertSame(Job::STATUS_COMPLETED_WITH_ERRORS, $this->job($id)->getStatus());
+		$this->assertSame(Job::STATUS_COMPLETED_WITH_ERRORS, $this->job($id)->getStatus(), $this->describe($id));
 		$this->assertSame('only copy', $this->fileAt($this->files($alice), '/P/Sub/inner/f.txt')->getContent());
 		$failed = $this->service->listItems($this->job($id), Item::STATUS_FAILED);
 		$this->assertNotEmpty($failed);
@@ -183,7 +205,7 @@ class TransferTest extends DatabaseTestCase {
 		$shared->newFile('big.bin', str_repeat('x', 600_000));
 		$this->share($alice, $shared, $carol);
 		$carol->setQuota('1 MB');
-		$inbox = $this->files($carol)->newFolder('Inbox');
+		$inbox = $this->remount($carol)->newFolder('Inbox');
 		$created = $this->service->create($carol->getUID(), '/Big/big.bin', '/Inbox', Job::MODE_COPY);
 		$id = (int)$created->getId();
 
@@ -195,7 +217,7 @@ class TransferTest extends DatabaseTestCase {
 		$this->runUntilIdle();
 
 		$job = $this->job($id);
-		$this->assertSame(1, (int)$job->getFilesFailed(), (string)$job->getError());
+		$this->assertSame(1, (int)$job->getFilesFailed(), $this->describe($id));
 		$this->assertSame(['upload.bin'], array_map(static fn ($n): string => $n->getName(), $inbox->getDirectoryListing()));
 		$this->assertStringContainsString('space', (string)$this->service->listItems($job, Item::STATUS_FAILED)[0]->getError());
 	}
