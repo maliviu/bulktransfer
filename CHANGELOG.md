@@ -26,6 +26,7 @@ First release.
 - Notifications when a transfer finishes or fails.
 - Re-index: make Nextcloud notice files added, changed or removed outside it (FTP, directly on the server)
   in a folder and all its subfolders, from the Bulk transfer dialog or with `occ bulktransfer:reindex`.
+  The open Files list refreshes by itself when a re-index started from it finishes.
 - `occ bulktransfer:create`, `bulktransfer:list`, `bulktransfer:job` and `bulktransfer:worker` commands.
 
 ### Security

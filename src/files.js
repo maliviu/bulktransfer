@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2026 maliviu
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Adds "Background copy/move…" to the file actions of the Files app.
+ * Adds "Bulk transfer…" to the file actions of the Files app.
  */
 import { mdiSwapHorizontal } from '@mdi/js'
 import { Permission, registerFileAction } from '@nextcloud/files'
@@ -10,6 +10,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
 import { createApp } from 'vue'
 import NewTransferDialog from './components/NewTransferDialog.vue'
+import { watchReindexes } from './refreshFiles.js'
 
 const config = loadState('bulktransfer', 'files-config', null)
 
@@ -32,10 +33,13 @@ function openDialog(nodes, folder) {
 			})),
 			currentDir: folder?.path || '/',
 			config,
-			onClose: (started) => {
+			onClose: (jobs) => {
 				app.unmount()
 				element.remove()
-				resolve(started)
+				if (Array.isArray(jobs)) {
+					watchReindexes(jobs)
+				}
+				resolve()
 			},
 		})
 		app.mount(element)

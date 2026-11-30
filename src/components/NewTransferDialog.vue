@@ -215,7 +215,7 @@ async function submit() {
 		showSuccess(started, {
 			onClick: () => { window.location.href = generateUrl('/apps/bulktransfer/') },
 		})
-		emit('close', true)
+		emit('close', result.jobs)
 	} catch (e) {
 		error.value = errorMessage(e, t('bulktransfer', 'Could not start the transfer'))
 	} finally {

@@ -11,6 +11,7 @@ const data = (response) => response.data.ocs.data
 
 export const getStatus = async () => data(await axios.get(url('/status'), config))
 export const listJobs = async (all = false) => data(await axios.get(url('/jobs'), { ...config, params: { all: all ? 1 : 0 } })).jobs
+export const listActiveJobs = async () => data(await axios.get(url('/jobs'), { ...config, params: { active: 1 } })).jobs
 export const createJobs = async (payload) => data(await axios.post(url('/jobs'), payload, config))
 export const controlJob = async (id, action) => data(await axios.post(url(`/jobs/${id}/${action}`), {}, config))
 export const setJobRate = async (id, rateLimit) => data(await axios.put(url(`/jobs/${id}/rate`), { rateLimit }, config))

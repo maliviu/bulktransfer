@@ -63,7 +63,8 @@ Nextcloud only knows about files that came in through Nextcloud. Files put into 
 SMB, rsync or a copy on the server itself) stay invisible in Files, sync clients and search until the folder is
 re-indexed. Choose **Re-index** in the Bulk transfer dialog: the selected folders and everything below them
 are checked on the server, new files show up as soon as their folder has been checked, removed files
-disappear, and folder sizes and quota are updated. Re-index after the upload has finished; files that are
+disappear, and folder sizes and quota are updated. When the re-index is done, the Files page you started it
+from refreshes by itself if it shows that folder, a folder inside it or one above it. Re-index after the upload has finished; files that are
 still being written are indexed with the size they had at that moment.
 
 From the command line: `occ bulktransfer:reindex <user> <folder>`.
