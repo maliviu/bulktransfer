@@ -16,7 +16,7 @@ remembers where it was.
 
 | Start from the Files app | Choose what to do |
 |---|---|
-| ![The “Bulk transfer…” entry in the Files app's right-click menu](screenshots/files-menu.png) | ![The transfer dialog with destination, speed limit and conflict options](screenshots/dialog.png) |
+| ![The “Bulk transfer…” entry in the Files app's right-click menu](screenshots/files-menu.png) | ![The dialog: copy, move or re-index, with destination, speed limit and conflict options](screenshots/dialog.png) |
 
 ## Features
 

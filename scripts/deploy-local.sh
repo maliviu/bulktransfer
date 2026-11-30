@@ -17,7 +17,14 @@ rsync -a --delete \
 chown -R root:www-data "$DEST"
 find "$DEST" -type d -exec chmod 755 {} +
 find "$DEST" -type f -exec chmod 644 {} +
-# Nextcloud caches route lists in APCu for up to an hour; reload PHP-FPM gracefully so new routes apply now.
+# Browsers keep app scripts for months, keyed on the app version. Bump the theming cache buster (part of every
+# asset URL) so they load the new scripts even when the version did not change.
+OWNER="$(stat -c %U "$NC/config/config.php")"
+CB="$(runuser -u "$OWNER" -- php "$NC/occ" config:app:get theming cachebuster 2>/dev/null || echo 0)"
+case "$CB" in '' | *[!0-9]*) CB=0 ;; esac
+runuser -u "$OWNER" -- php "$NC/occ" config:app:set theming cachebuster --value="$((CB + 1))" >/dev/null ||
+	echo "Could not bump the cache buster; reload the page without cache (Ctrl+Shift+R, Safari: Option+Cmd+R)"
+# Nextcloud caches route lists and settings in APCu; reload PHP-FPM gracefully so new routes apply now.
 if command -v systemctl >/dev/null 2>&1; then
 	systemctl reload 'php*-fpm.service' 2>/dev/null || true
 fi
