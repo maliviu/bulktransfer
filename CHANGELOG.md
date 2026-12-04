@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - not released yet
+## [1.0.0] - 2026-12-03
 
 First release.
 
@@ -36,7 +36,7 @@ First release.
 - Check free space and quota before every file; temporary files use Nextcloud's upload naming, so permission
   masks and server-side encryption treat them like uploads.
 - Replaced files go to the trash. Originals in shares received from others always go to the trash. Permanent
-  deletion of moved originals is now off by default and is re-checked while a transfer runs.
+  deletion of moved originals is off by default and is re-checked while a transfer runs.
 - The worker runs every slice in a fresh process and re-checks that the user is enabled and allowed, so
   revoked access, shares and permissions apply at once.
 - Minimum speed limit of 0.1 MB/s, at most 100 unfinished transfers per user, and transfers that keep crashing
